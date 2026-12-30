@@ -1,0 +1,13 @@
+//! The parts of the bridge that do not touch the hardware. Their tests run
+//! on the computer, see "Commands" in `AGENTS.md`.
+
+#![cfg_attr(not(test), no_std)]
+
+pub mod descriptor;
+pub mod dhcp;
+pub mod dns;
+pub mod http;
+pub mod mss;
+pub mod network;
+pub mod page;
+pub mod status;

@@ -1,0 +1,28 @@
+# hantek2xx2-wifi
+
+A WiFi bridge for the Hantek 2C42, 2C72, 2D42 and 2D72 handheld scopes with [hantek2xx2-fw](https://github.com/anarsoul/hantek2xx2-fw).
+An ESP32-S3 SuperMini takes the place of the computer at the USB port of the scope and offers the scope's SCPI port on TCP port 5025.
+It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [embassy](https://embassy.dev).
+
+> [!NOTE]
+> Work in progress: it works with a 2C72, on one board and for a short time only.
+> [PLAN.md](PLAN.md) has what is done and what is next.
+
+## Setup
+
+1. Press BOOT, unless the LED blinks blue already: without a saved network the setup starts by itself.
+2. Connect a phone or a computer to the open network `Hantek-XXXX`.
+   The page opens by itself on most phones; otherwise open <http://192.168.4.1/>.
+3. Choose the network, type its password and save.
+4. The bridge restarts, and the scope is at `hantek-XXXX.local`, port 5025.
+
+[PLAN.md](PLAN.md#led) tells what the colours of the LED mean.
+
+## Documents
+
+- [PLAN.md](PLAN.md): what it will do, the hardware and the stages.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is put together.
+- [AGENTS.md](AGENTS.md): how to build, flash and test it, and the rules for changes.
+- [SCPI commands](https://github.com/anarsoul/hantek2xx2-fw/blob/main/docs/scpi.md) of the scope, in hantek2xx2-fw.
+
+The license is GPL-3.0-or-later, see [LICENSE](LICENSE).

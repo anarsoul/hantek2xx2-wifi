@@ -1,0 +1,51 @@
+[package]
+name = "hantek2xx2-wifi"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "A WiFi bridge for the USB serial port of a Hantek 2xx2 with hantek2xx2-fw"
+publish = false
+
+# What does not touch the hardware, with tests that run on the computer.
+[lib]
+name = "bridge"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hantek2xx2-wifi"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+heapless = "0.9"
+
+[target.'cfg(target_arch = "xtensa")'.dependencies]
+embassy-embedded-hal = "0.6"
+embassy-executor = "0.10"
+embassy-futures = "0.1"
+embassy-net = { version = "0.9", features = ["auto-icmp-echo-reply", "dhcpv4", "dhcpv4-hostname", "medium-ethernet", "multicast", "tcp", "udp"] }
+embassy-net-driver = "0.2"
+embassy-sync = "0.9"
+embassy-time = "0.5"
+embassy-usb = { version = "0.7", default-features = false, features = ["host"] }
+embassy-usb-driver = "0.3"
+embedded-io-async = "0.7"
+esp-alloc = { version = "0.12", features = ["esp32s3"] }
+esp-backtrace = { version = "0.21", features = ["custom-halt", "esp32s3", "log-04", "panic-handler"] }
+esp-bootloader-esp-idf = { version = "0.7", features = ["embedded-storage", "esp32s3", "unstable-hal"] }
+esp-hal = { version = "1.3", features = ["esp32s3", "log-04", "unstable"] }
+esp-log = { version = "0.1", features = ["esp32s3", "log-04"] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["esp32s3", "log-04", "unstable", "wifi"] }
+esp-rtos = { version = "0.5", features = ["embassy", "esp-alloc", "esp-radio", "esp32s3", "log-04"] }
+log = "0.4"
+sequential-storage = "8"
+static_cell = "2.1"
+
+[profile.dev]
+opt-level = "s"
+
+[profile.release]
+codegen-units = 1
+debug = 2
+lto = "fat"
+opt-level = "s"

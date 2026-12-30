@@ -1,0 +1,112 @@
+# Plan
+
+## Goal
+
+A program on the network talks to the scope as it does to the virtual scope of hantek2xx2-fw:
+SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:5025` are to work as they are.
+
+## Hardware
+
+- The board is an ESP32-S3 SuperMini.
+  Its USB port goes to the scope, and the ESP32-S3 is the USB host.
+- **The scope runs on its own battery** and is not charged by the board, so VBUS of the USB port needs no 5 V.
+- The board gets its power from a LiPo cell at the pads `B+` and `B-`, or 3.3 V at the pad `3V3`.
+  Never 5 V to `B+`.
+- By [a description of the board](https://deepbluembedded.com/esp32-s3-super-mini-pinout-datasheet-schematic/) that is not from its maker, the pad `5V` is connected to VBUS without a diode.
+  With 5 V there the scope would charge, so it is not used.
+  Do not connect the board to a computer while the pad has 5 V from elsewhere.
+- What the scope does without VBUS, by the code of hantek2xx2-fw: it still appears on the bus and answers.
+  It ends the remote mode (`SYST:REM ON`) once, within 50 ms after the port is opened, so the bridge waits 100 ms.
+  The remote mode does not end when the program leaves, until a key is pressed on the scope.
+- The LED is a WS2812 on GPIO48, with a plain red LED on the same pin.
+- The button BOOT is GPIO0.
+- The log goes to UART0, TX on GPIO43, since the scope has the USB port.
+
+## Behaviour
+
+### Bridge
+
+- DHCP, a new connection when the WiFi is lost, and the name `hantek-XXXX.local` over mDNS.
+- TCP port 5025, one program at a time; the next one waits.
+  A program that vanished is found by keepalive.
+- DTR is on while a program is connected, and goes off and on for the next one: by that the scope drops what was for the one before.
+- The bytes go through unchanged.
+- The scope may be connected and disconnected at any time.
+- Only a device with the manufacturer string `hantek2xx2-fw` is taken: its USB IDs, `1209:0001`, are test numbers that will change.
+
+### Setup
+
+- It starts when no network is saved, or after a press of BOOT.
+  The press sets a flag in the RTC memory and restarts the board once the button is up, since GPIO0 low at a reset can start the bootloader.
+  The flag counts for one start.
+- An open access point `Hantek-XXXX` with a DHCP server, a DNS server that answers every name with the address of the board, and a page with the networks found, a field for another name and one for the password.
+- After saving, the board restarts as a bridge.
+  With a network saved before, it goes back by itself after 5 minutes without a client.
+- A wrong password or a network that is gone does not start the setup: the bridge goes on trying and the LED tells.
+
+### LED
+
+| LED | Meaning |
+| --- | --- |
+| blue, blinking | setup |
+| yellow, blinking | connecting to the WiFi |
+| red, blinking | the WiFi does not connect |
+| cyan | the WiFi is there, no scope |
+| green | ready |
+| green, flickering | a program is connected and bytes go through |
+
+## Stages
+
+- [x] Stage 1: the project, the log, the LED and the button.
+  On a board: the log, and BOOT, which restarts it into the setup.
+  The LED was seen blue and green.
+- [x] Stage 2: the USB host with CDC ACM.
+  Before the WiFi, because it is the largest risk.
+  On a board, from a LiPo cell and without 5 V on VBUS: the scope is found and its manufacturer string read (the LED is green).
+- [x] Stage 3: the settings in the flash, with `sequential-storage`, in the partition `nvs`.
+  On a board: a network saved on the page was there after the restart.
+- [x] Stage 4: the WiFi as a station, the TCP port and mDNS.
+  On a board: it connects to the network, answers to its name, and closes a connection at once while there is no scope.
+  With a 2C72: `*IDN?` takes 5 ms to 10 ms, and `WAV:FRAM?` gives whole frames.
+  The scope made 7 captures a second at 1 ms/div and 9 at 10 us/div, in the automatic sweep and without a signal, and none was missed: 43 and 54 in a row.
+  A frame of 3 KB takes about 35 ms to arrive, so about 25 frames a second are the most to expect.
+  The most that was seen is 18.6 a second, over 25 s, with whatever the scope was set to then.
+  The radio alone sent 270 KiB/s and more.
+  Of 83 connections one after the other, 82 worked and one was refused: both listeners were still busy with the ones before.
+  Now and then the link stalls for a second or longer.
+- [x] Stage 5: the setup, with the access point, DHCP, DNS and the page.
+  On a board: a phone connected, opened the page and saved a network.
+- [ ] Stage 6: the rate of `WAV:FRAM?` against USB, and the user's part of the README.
+  The tests on the computer for the form, DNS, DHCP and the settings are there.
+
+## To find out on a board
+
+- Whether the scope is found again after the cable is pulled and put back, and after the scope is turned off and on.
+- How much of the processor the USB driver takes while the scope has nothing to send: it asks again at once after each NAK.
+  If the WiFi suffers, USB goes to the second core.
+- The power that the board takes from the cell with the WiFi on.
+- Whether any voltage reaches VBUS when the board runs from `B+` or `3V3`.
+
+## The power of the transmitter
+
+On the board that was tried, the access point is heard at 2 dBm, at -53 to -68 dBm nearby, and falls silent at 8.5 dBm and at 20 dBm, which is the default.
+Going back to 2 dBm brings it back, so it is the power and not the time.
+Reception works at any of them.
+Why is not known; the antenna of the board or its supply are likely.
+The board also got hot.
+So the firmware transmits at 2 dBm, the least there is, and the processor runs at 80 MHz.
+Between 2 and 8.5 dBm nothing was tried; the range at 2 dBm is short.
+
+The bridge asks for TCP segments that fit packets of 256 bytes.
+Before that, replies of about 540 bytes and more did not arrive, and connections were slow or failed.
+Whether the short segments cured that is not known: with the board put up again, segments of 1400 bytes worked just as well.
+
+## Limits
+
+- The TCP port has no password: everybody on the network can control the scope.
+- The access point of the setup is open, so the password of the WiFi goes through the air unencrypted during the setup.
+  A fixed WPA2 password would close that.
+- A network with WPA3 alone is not supported by the settings of esp-radio that are used.
+- Only IPv4.
+- No WebSocket, which the virtual scope has for web pages.
+  It can come later.

@@ -1,0 +1,129 @@
+# Architecture
+
+This describes the code that is there.
+What is to come is in [PLAN.md](PLAN.md).
+
+## Two crates in one package
+
+- The library `bridge` (`src/lib.rs`) has what does not touch the hardware.
+  It has no dependency on esp-hal or embassy, and its tests run on the computer.
+- The program `hantek2xx2-wifi` (`src/main.rs`) has the rest, for the ESP32-S3 only.
+  Its dependencies are under `[target.'cfg(target_arch = "xtensa")'.dependencies]`, so that the tests of the library do not build them.
+
+## Modules
+
+The library:
+
+| File | What it does |
+| --- | --- |
+| `src/descriptor.rs` | Reads USB string descriptors; the manufacturer string by which the scope is known. |
+| `src/dhcp.rs` | The DHCP server of the setup: a packet in, a reply out. |
+| `src/dns.rs` | DNS answers for the setup and for mDNS. |
+| `src/http.rs` | The head of an HTTP request, and the fields of a form. |
+| `src/mss.rs` | Shortens the TCP segments, in the frame that opens a connection. |
+| `src/network.rs` | The WiFi network, its bytes in the flash, and the list of those found. |
+| `src/page.rs` | The pages of the setup. |
+| `src/status.rs` | The states that the LED tells, and their colours over time. |
+
+The program:
+
+| File | What it does |
+| --- | --- |
+| `src/main.rs` | The start, and the tasks of each mode. |
+| `src/mode.rs` | Bridge or setup, the flag in the RTC memory, and the button. |
+| `src/led.rs` | The WS2812, through the RMT. |
+| `src/store.rs` | The saved network, in the partition `nvs`. |
+| `src/usb.rs` | The USB host: finds the scope and carries its bytes. |
+| `src/net.rs` | The radio as the network stack sees it, with `mss.rs` in between. |
+| `src/wifi.rs` | The station and the network stack. |
+| `src/tcp.rs` | The TCP port 5025, between a program and `usb.rs`. |
+| `src/mdns.rs` | The name `hantek-XXXX.local`. |
+| `src/setup.rs` | The access point with its DHCP, DNS and HTTP servers. |
+
+## Start
+
+`main` loads the network from the flash and takes the mode with `mode::take`, which clears the flag.
+Without a network the mode is the setup in any case.
+`led::run` and `mode::button` run in both modes.
+
+- As a bridge: `usb::run`, the network stack, `wifi::connect`, `wifi::address`, `mdns::run` and two of `tcp::serve`.
+- In the setup: `setup::run`, the network stack, the DHCP and DNS servers and three HTTP servers.
+  The USB port is not used.
+
+The modes change only by a restart, so the radio is set up once.
+All tasks run in one executor on the first core; the threads of the radio are run by esp-rtos.
+After a panic the board restarts (`custom_halt`).
+
+## USB
+
+`usb::run` is a loop with one round for each device that is connected:
+
+1. It makes the driver, waits for a device and resets the bus.
+2. `serve` enumerates the device, reads its strings and looks for the CDC ACM interfaces.
+   It leaves a device alone that is not a scope with hantek2xx2-fw, until it is gone.
+3. For a scope, three futures run side by side: `keep_dtr`, `receive` and `send`.
+4. When the device is gone or a transfer fails, everything is dropped, and a second later the loop starts again.
+
+Making all of it anew also resets the controller.
+That is how a device that is still connected is seen again after an error, without a path of its own for that.
+
+The events of the port have to be waited for while the transfers run (`select` in `run`): only then does the driver tell the transfers that the device is gone.
+
+### Why not `CdcAcmHost`
+
+The class driver of embassy-usb reads and writes through one `&mut self`, so a write would have to cancel the read that waits.
+A cancelled read can lose the packets that it already took.
+So only `find_cdc_acm` is used, and the control, IN and OUT endpoints have a pipe each.
+
+### The interface to the rest
+
+| Item | Meaning |
+| --- | --- |
+| `SCOPE` | Whether a scope is there. |
+| `open()` | Opens the port with DTR; false without a scope. Returns when bytes can go. |
+| `close()` | Takes DTR away. |
+| `TO_SCOPE` | Bytes for the scope. |
+| `FROM_SCOPE` | Bytes from the scope, while the port is open. |
+
+- `open` always makes DTR go from low to high, also when the `close` before it was not carried out yet, because the scope knows a new program by that change.
+  `keep_dtr` empties both pipes before it.
+- What the scope sends while the port is closed is taken and dropped.
+- While `FROM_SCOPE` is full nothing is read, so the scope waits. hantek2xx2-fw drops a reply after 2 s of that.
+- A read asks for up to 1024 bytes and ends with the first packet shorter than 64 bytes. hantek2xx2-fw ends every reply with such a packet, so none stays behind in the driver.
+
+## Mode and button
+
+The flag is a number in the RTC fast memory, which keeps its value over a software reset and is cleared at power-on.
+A press changes to the other mode, so BOOT also leaves the setup.
+
+## Settings
+
+The network is one item of a `sequential-storage` map over the whole partition `nvs`; an interrupted save leaves the old one.
+The format has a version in its first byte, see `Network::to_bytes`.
+The partition is not in the format of ESP-IDF.
+What another firmware left there is taken for no network, and is erased only when a save fails because of it.
+`save` reads the network back before the page says that it was saved.
+
+## WiFi and TCP
+
+- `wifi::connect` owns the controller of the radio and connects again after 3 s, for ever.
+  It turns the power saving of the radio off while a program has the scope: with it a command would wait for the next beacon.
+- `wifi::limit_power` sets the transmitter to 2 dBm in both modes, see [PLAN.md](PLAN.md#the-power-of-the-transmitter).
+- `net::Radio` lowers the segment size that the other side names when it connects, so that packets have 256 bytes at the most.
+  The MTU itself stays: DHCP needs longer packets.
+- `led::wifi` is told by `connect` when a try failed, and by `address` when there is an address or none.
+- Two tasks listen on port 5025.
+  The one that gets the lock `TURN` has the scope; the other keeps its program waiting, and what that one sent stays in its socket.
+  A third program is refused.
+- Without a scope a connection is closed at once, and an open one ends when the scope goes.
+- A program that closed its side gets replies until there were none for 500 ms.
+- A program that vanished is noticed after about 20 s by the keepalive.
+
+## Setup
+
+- The radio is an access point and a station, the latter only to search for networks.
+  `setup::run` owns the controller; the page `/scan` asks it for a search with the signal `SCAN`.
+- Every DNS name is the address of the bridge, and every HTTP path but `/`, `/scan` and `/save` leads to `/`.
+  That is how phones notice that there is a page to show.
+- Names of networks come from anybody nearby: `page.rs` writes them only through `Text`, which escapes them.
+- The password is never shown or logged.
