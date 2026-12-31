@@ -202,6 +202,16 @@ Measured with `WAV:FRAM?` and a 2C72, one channel at 200 ns/div and `SYST:REM ON
 With segments of 512 bytes instead of 216, at -30 dBm before and -44 dBm after, a frame of 3 KB arrives in 38 ms to 39 ms instead of 41 ms.
 That makes 16.0 to 17.1 frames a second instead of 16.4 to 16.5, and with a second query sent ahead 22.4 instead of 21.0.
 So the size of the segments is not what limits the rate.
+With the processor at 160 MHz instead of 80 MHz a frame arrives in 35 ms, 18.5 a second, and 24.2 with a query ahead.
+With the flash at 80 MHz instead of 40 MHz too, both in DIO, it is 27 ms, 21.6 and 25.7 a second in two runs, and 31 with a query ahead.
+So the code that waits for the flash is a good part of the time.
+The clock of the flash is in the header of the bootloader: an update over the air does not change it.
+With the code that carries the USB bytes in SRAM too it is 24 ms, 29.3 to 29.8 a second, and 36 with a query ahead.
+Without `SYST:REM ON` it is 21 a second, as before that.
+27 KB of code are there, and of the 51 KB that are left for the stack about 8 KB were used while a program read frames.
+How much the setup and an update over the air use was not measured.
+With that and the processor back at 80 MHz it is 27 ms, 26 a second, and 32.5 with a query ahead.
+So it stays at 80 MHz, for the battery; the current was not measured at either.
 
 ## Several access points
 

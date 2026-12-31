@@ -66,6 +66,11 @@ The modes change only by a restart, so the radio is set up once.
 All tasks run in one executor on the first core; the threads of the radio are run by esp-rtos.
 After a panic the board restarts (`custom_halt`).
 
+`link.x` is the linker script, `linkall.x` of esp-hal with one more section, `.rwtext.scope`:
+the code that carries the USB bytes runs from SRAM, because the misses of the flash cache made it slow.
+It takes the functions of other crates by their names, so look at the size of that section after an update of them.
+What it takes is missing from the stack of the main task.
+
 ## USB
 
 `usb::run` is a loop with one round for each device that is connected:

@@ -19,7 +19,14 @@ fn main() {
     println!("cargo:rustc-env=FIRMWARE_VERSION={version}");
     // Changes that are not committed are seen only when something of these,
     // or of the sources, changes.
-    for path in [".git/HEAD", ".git/index", "src", "Cargo.toml", "build.rs"] {
+    for path in [
+        ".git/HEAD",
+        ".git/index",
+        "src",
+        "Cargo.toml",
+        "build.rs",
+        "link.x",
+    ] {
         if Path::new(path).exists() {
             println!("cargo:rerun-if-changed={path}");
         }

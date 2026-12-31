@@ -6,7 +6,7 @@ target = "xtensa-esp32s3-none-elf"
 # after an update over the air into the other slot.
 runner = "espflash flash --chip esp32s3 --partition-table partitions.csv --erase-parts otadata"
 rustflags = [
-  "-C", "link-arg=-Wl,-Tlinkall.x",
+  "-C", "link-arg=-Wl,-Tlink.x",
   "-C", "link-arg=-nostartfiles",
 ]
 
