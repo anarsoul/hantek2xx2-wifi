@@ -8,6 +8,26 @@ It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [em
 > Work in progress: it works with a 2C72, on one board and for a short time only.
 > [PLAN.md](PLAN.md) has what is done and what is next.
 
+## Assembly
+
+You need an ESP32-S3 SuperMini, a USB cable from it to the scope, and either a 5 V supply or a LiPo cell.
+
+1. Check the antenna, the small red part at the edge opposite the USB port.
+   Its end with the white stripe has to be at the feed, which is on the side of the pad `7` and the button BOOT, as in the photo.
+   Some boards from AliExpress come with the antenna the wrong way round: unsolder it and turn it.
+2. [Install](#install) the firmware, before anything else supplies the board.
+3. Solder the wires for one of the two supplies:
+   - **A fixed supply** of 5 V: plus to the pad `5V`, minus to `GND`.
+     The scope charges from the same supply through the USB port: choose one with current to spare.
+     Never connect the board to a computer while this supply is on.
+   - **A battery**, a single LiPo cell of 3.7 V: plus to the pad `B+`, minus to `B-`.
+     Check the polarity with a multimeter first, since the connectors of cells are not all wired alike.
+     Never connect 5 V to `B+`.
+4. If you like, print one of the two [cases](#case); both are made for a battery.
+5. Connect the scope to the USB port of the board and go on with the [setup](#setup).
+
+![The board in its case: the white stripe of the red antenna is on the side of the pad 7](case/antenna.jpg)
+
 ## Install
 
 Open the [web installer](https://anarsoul.github.io/hantek2xx2-wifi/) in Chrome or Edge on a desktop computer and follow its steps.

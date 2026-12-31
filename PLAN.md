@@ -10,10 +10,12 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 - The board is an ESP32-S3 SuperMini.
   Its USB port goes to the scope, and the ESP32-S3 is the USB host.
 - **The scope runs on its own battery** and is not charged by the board, so VBUS of the USB port needs no 5 V.
-- The board gets its power from a LiPo cell at the pads `B+` and `B-`, or 3.3 V at the pad `3V3`.
+  With a fixed supply at the pad `5V` it is charged, see below.
+- The board gets its power from a LiPo cell at the pads `B+` and `B-`, from a fixed supply of 5 V at the pads `5V` and `GND`, or 3.3 V at the pad `3V3`.
   Never 5 V to `B+`.
 - By [a description of the board](https://deepbluembedded.com/esp32-s3-super-mini-pinout-datasheet-schematic/) that is not from its maker, the pad `5V` is connected to VBUS without a diode.
-  With 5 V there the scope would charge, so it is not used.
+  With 5 V there the scope charges as well, so the supply needs current for both.
+  Not tried: a supply at the pad `5V` with a scope connected.
   Do not connect the board to a computer while the pad has 5 V from elsewhere.
 - What the scope does without VBUS, by the code of hantek2xx2-fw: it still appears on the bus and answers.
   It ends the remote mode (`SYST:REM ON`) once, within 50 ms after the port is opened, so the bridge waits 100 ms.
