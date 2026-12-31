@@ -145,6 +145,8 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 
 - [ ] Stage 11: CI, releases and a web installer.
   On the computer: the scripts, and the page in Chromium without a board.
+  On a board, on USB power and without a scope: `-ota.bin` of the release v0.1.0-rc1 went over the air into slot 1, and the board was back in the network with it.
+  Then with a 2C72, on the battery: `tools/test-ws.py` passes, with 184 frames of `WAV:FRAM?` in 10 s.
   Not tried: an installation from the browser, and `-full.bin` on a board.
 
 ## To find out on a board
