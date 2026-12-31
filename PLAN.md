@@ -142,7 +142,9 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   One, with the token, ended after 40 s with a reset connection, and the firmware stayed.
   Why is not known; the same requests five times more did not bring it back.
   Right after several refusals a connection may be refused for a moment, while all three listeners are busy.
-  Not tried on a board: the way back from a firmware that does not work, and the token on the page in a browser.
+  A firmware made for this, which looks for a network that is not there, went over the air into slot 1 and stayed out of the network.
+  At the third press of RESET, its fourth start, the one before came back from slot 0, with the saved network.
+  Not tried on a board: the token on the page in a browser.
 
 - [x] Stage 10: a WebSocket on port 5025.
   Built, with tests on the computer for the handshake and the frames.
@@ -162,9 +164,9 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 
 ## To find out on a board
 
-- That a firmware that does not work is taken back after three starts.
-
-- Whether the scope is found again after the cable is pulled and put back, and after the scope is turned off and on.
+- Whether the scope is found again when a program was connected while it went.
+  Without a program it is, with a 2C72: once after the cable was pulled and put back, and once after the scope was turned off and on.
+  `*IDN?` was answered at once, and the bridge did not restart.
 - How much of the processor the USB driver takes while the scope has nothing to send: it asks again at once after each NAK.
   If the WiFi suffers, USB goes to the second core.
 - The power that the board takes from the cell with the WiFi on.
