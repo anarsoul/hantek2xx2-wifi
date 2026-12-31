@@ -53,6 +53,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: esp-rs/xtensa-toolchain@v1.7
+        # For espup, which v1.7 does not give the token: without one the API of
+        # GitHub now and then refuses, by a limit for each address.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           version: ${{ env.XTENSA_VERSION }}
           buildtargets: esp32s3
@@ -68,6 +72,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: esp-rs/xtensa-toolchain@v1.7
+        # For espup, which v1.7 does not give the token: without one the API of
+        # GitHub now and then refuses, by a limit for each address.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           version: ${{ env.XTENSA_VERSION }}
           buildtargets: esp32s3
