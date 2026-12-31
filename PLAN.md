@@ -154,13 +154,14 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   Not tried: a page from `https://`.
   OpenOSC Panel does not take the address of the bridge yet: from a secure page it accepts only addresses of the same computer.
 
-- [ ] Stage 11: CI, releases and a web installer.
+- [x] Stage 11: CI, releases and a web installer.
   On the computer: the scripts, and the page in Chromium without a board.
   On a board, on USB power and without a scope: `-ota.bin` of the release v0.1.0-rc1 went over the air into slot 1, and the board was back in the network with it.
   Then with a 2C72, on the battery: `tools/test-ws.py` passes, with 184 frames of `WAV:FRAM?` in 10 s.
   The board was flashed from the browser, with the page on `localhost` and the files of v0.1.0-rc1.
   Without erasing, it came back into the network by itself; after erasing, it was set up anew.
-  Not tried: the published page, `-full.bin` on a board, and that an installation starts slot 0 when slot 1 ran before.
+  With v0.1.0 from the published page, without erasing: slot 1 ran before, and the board came back into the network from slot 0.
+  Not tried: `-full.bin` on a board.
 
 ## To find out on a board
 
