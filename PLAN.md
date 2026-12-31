@@ -49,6 +49,7 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 | LED | Meaning |
 | --- | --- |
 | blue, blinking | setup |
+| purple, a short flash every 2 s | the battery is low, the WiFi is off |
 | yellow, blinking | connecting to the WiFi |
 | red, blinking | the WiFi does not connect |
 | cyan | the WiFi is there, no scope |
@@ -79,6 +80,14 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 - [ ] Stage 6: the rate of `WAV:FRAM?` against USB, and the user's part of the README.
   The tests on the computer for the form, DNS, DHCP and the settings are there.
 
+- [ ] Stage 7: the battery and the status page.
+  The WiFi goes off after 10 s below 3.4 V and comes back after 10 s at 3.6 V or more; the LED flashes purple meanwhile.
+  `http://hantek-XXXX.local/` tells the scope, the network, its signal and the battery.
+  On a board, on a USB charger: the page, with the network, the signal and the power from USB.
+  From a cell with a 2C72: the page showed the scope and 3.63 V to 3.69 V, without smoothing then; the limits were not tried.
+  Once the LED stayed dark on the cell; why is not known, and it ran from the same cell minutes later, after a while on the charger.
+  The board may stop before it can tell that the battery is low.
+
 ## To find out on a board
 
 - Whether the scope is found again after the cable is pulled and put back, and after the scope is turned off and on.
@@ -100,6 +109,25 @@ Between 2 and 8.5 dBm nothing was tried; the range at 2 dBm is short.
 The bridge asks for TCP segments that fit packets of 256 bytes.
 Before that, replies of about 540 bytes and more did not arrive, and connections were slow or failed.
 Whether the short segments cured that is not known: with the board put up again, segments of 1400 bytes worked just as well.
+
+## Several access points
+
+In a network with several access points the board was once at -80 dBm and minutes before at -25 to -48 dBm.
+Since then it searches before it connects and takes the strongest: on a board it was at -25 to -29 dBm after that.
+Whether the board was in the same place each time was not written down.
+
+## The battery
+
+GPIO3 is wired to a divider on the board that was tried; the other pins from GPIO1 to GPIO10 are free.
+With a cell at 3.68 V, by a multimeter, GPIO3 had 1.698 V, so the loss before a divider by two is taken as 0.28 V.
+That was measured once, at one voltage, and the loss changes with the current: the limits are right to about 0.1 V.
+With USB plugged in the input shows the 5 V of USB and not the cell:
+it had 2.527 V then, which is half of 5.05 V, and the status page said that the board is powered from USB.
+So the divider is by two, and the loss is on the way from the cell only.
+SuperMini boards come from several makers.
+On one without the divider the input floats and reads close to nothing, which counts as not measured: the WiFi stays on.
+
+With the WiFi off the processor still runs, so the cell goes on being used, only slower.
 
 ## Limits
 

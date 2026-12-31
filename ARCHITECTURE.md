@@ -16,13 +16,14 @@ The library:
 
 | File | What it does |
 | --- | --- |
+| `src/battery.rs` | What the voltage at GPIO3 means, and when the battery is low. |
 | `src/descriptor.rs` | Reads USB string descriptors; the manufacturer string by which the scope is known. |
 | `src/dhcp.rs` | The DHCP server of the setup: a packet in, a reply out. |
 | `src/dns.rs` | DNS answers for the setup and for mDNS. |
 | `src/http.rs` | The head of an HTTP request, and the fields of a form. |
 | `src/mss.rs` | Shortens the TCP segments, in the frame that opens a connection. |
 | `src/network.rs` | The WiFi network, its bytes in the flash, and the list of those found. |
-| `src/page.rs` | The pages of the setup. |
+| `src/page.rs` | The pages of the setup, and the status page. |
 | `src/status.rs` | The states that the LED tells, and their colours over time. |
 
 The program:
@@ -30,9 +31,11 @@ The program:
 | File | What it does |
 | --- | --- |
 | `src/main.rs` | The start, and the tasks of each mode. |
-| `src/mode.rs` | Bridge or setup, the flag in the RTC memory, and the button. |
+| `src/mode.rs` | Bridge, setup or low battery, the flag in the RTC memory, and the button. |
 | `src/led.rs` | The WS2812, through the RMT. |
 | `src/store.rs` | The saved network, in the partition `nvs`. |
+| `src/power.rs` | Measures the battery and has the board restart when it is low. |
+| `src/web.rs` | HTTP for both modes, and the status page. |
 | `src/usb.rs` | The USB host: finds the scope and carries its bytes. |
 | `src/net.rs` | The radio as the network stack sees it, with `mss.rs` in between. |
 | `src/wifi.rs` | The station and the network stack. |
@@ -43,12 +46,13 @@ The program:
 ## Start
 
 `main` loads the network from the flash and takes the mode with `mode::take`, which clears the flag.
-Without a network the mode is the setup in any case.
-`led::run` and `mode::button` run in both modes.
+With a low battery the mode is `Mode::Low`, and otherwise, without a network, the setup.
+`led::run`, `mode::button` and `power::run` run in all modes.
 
 - As a bridge: `usb::run`, the network stack, `wifi::connect`, `wifi::address`, `mdns::run` and two of `tcp::serve`.
 - In the setup: `setup::run`, the network stack, the DHCP and DNS servers and three HTTP servers.
   The USB port is not used.
+- With a low battery: nothing else, so the radio and the USB port stay off.
 
 The modes change only by a restart, so the radio is set up once.
 All tasks run in one executor on the first core; the threads of the radio are run by esp-rtos.
@@ -107,6 +111,10 @@ What another firmware left there is taken for no network, and is erased only whe
 ## WiFi and TCP
 
 - `wifi::connect` owns the controller of the radio and connects again after 3 s, for ever.
+  Before each try it searches for the access points of the network and takes the strongest, by its BSSID and channel:
+  the driver by itself takes the first that it hears.
+  After two failures in a row the third try is left to the driver, which looks at all channels too.
+  While connected it stays where it is, also when another access point becomes stronger.
   It turns the power saving of the radio off while a program has the scope: with it a command would wait for the next beacon.
 - `wifi::limit_power` sets the transmitter to 2 dBm in both modes, see [PLAN.md](PLAN.md#the-power-of-the-transmitter).
 - `net::Radio` lowers the segment size that the other side names when it connects, so that packets have 256 bytes at the most.
@@ -118,6 +126,15 @@ What another firmware left there is taken for no network, and is erased only whe
 - Without a scope a connection is closed at once, and an open one ends when the scope goes.
 - A program that closed its side gets replies until there were none for 500 ms.
 - A program that vanished is noticed after about 20 s by the keepalive.
+
+## Battery
+
+`power::run` reads GPIO3 once a second, with the curve calibration of the ADC (`AdcCalCurve`).
+The value is smoothed over about eight readings: single ones differ by 0.06 V.
+`battery::Monitor` tells when it was below or above the limits for long enough.
+The board then restarts in the other mode; the connections of programs are not closed before.
+A low battery is remembered over that restart, so that it needs the higher limit to come back.
+All restarts go through `mode::request`, which waits until BOOT is up.
 
 ## Setup
 

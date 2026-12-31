@@ -17,7 +17,6 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::mutex::Mutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
-use embedded_io_async::Write;
 use esp_hal::peripherals::WIFI;
 use esp_radio::wifi::ap::AccessPointConfig;
 use esp_radio::wifi::scan::{ScanConfig, ScanTypeConfig};
@@ -26,8 +25,9 @@ use esp_radio::wifi::{
     self as radio, AuthenticationMethod, ControllerConfig, Interface, WifiController,
 };
 
-use crate::mode::{Mode, restart};
+use crate::mode::{self, Mode};
 use crate::store::Store;
+use crate::web;
 use crate::wifi::{self, Name};
 
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
@@ -35,8 +35,6 @@ const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
 const PAGES: usize = 3;
 /// Bytes of a request at the most: some phones send long heads.
 const REQUEST: usize = 4096;
-/// How long a browser may take for a request and for the reply.
-const PATIENCE: Duration = Duration::from_secs(10);
 const SCAN_PATIENCE: Duration = Duration::from_secs(8);
 /// Without a client for so long the board goes back to the saved network.
 const IDLE: Duration = Duration::from_secs(5 * 60);
@@ -176,55 +174,27 @@ async fn answer(
     store: &Shared,
     host: &str,
 ) -> Option<Reply> {
-    let mut n = 0;
-    loop {
-        match http::parse(&bytes[..n]) {
-            Parsed::Bad => return Some(Reply::Refused),
-            Parsed::Head(request) if request.body.len() >= request.length => {
-                let form = &request.body[..request.length];
-                return Some(match (request.method, request.path) {
-                    ("GET", "/") => {
-                        let mut text = String::new();
-                        let _ = page::form(&mut text, host, &*NETWORKS.lock().await, None);
-                        Reply::Page(text)
-                    }
-                    ("POST", "/save") => save(form, store, host).await,
-                    ("GET", "/scan") => {
-                        SCANNED.reset();
-                        SCAN.signal(());
-                        let _ = with_timeout(SCAN_PATIENCE, SCANNED.wait()).await;
-                        Reply::Redirect
-                    }
-                    ("GET", _) => Reply::Redirect,
-                    _ => Reply::Refused,
-                });
-            }
-            Parsed::Head(_) | Parsed::More => {}
-        }
-        if n == bytes.len() {
-            return Some(Reply::Refused);
-        }
-        match socket.read(&mut bytes[n..]).await {
-            Ok(0) | Err(_) => return None,
-            Ok(read) => n += read,
-        }
-    }
-}
-
-async fn write(socket: &mut TcpSocket<'_>, reply: &Reply) -> Result<(), embassy_net::tcp::Error> {
-    let (status, text) = match reply {
-        Reply::Page(text) | Reply::Saved(text) => ("200 OK", text.as_str()),
-        Reply::Redirect => ("302 Found\r\nLocation: http://192.168.4.1/", ""),
-        Reply::Refused => ("400 Bad Request", ""),
+    let n = web::receive(socket, bytes).await?;
+    let Parsed::Head(request) = http::parse(&bytes[..n]) else {
+        return Some(Reply::Refused);
     };
-    let head = alloc::format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\
-         Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-        text.len()
-    );
-    socket.write_all(head.as_bytes()).await?;
-    socket.write_all(text.as_bytes()).await?;
-    socket.flush().await
+    let form = &request.body[..request.length];
+    Some(match (request.method, request.path) {
+        ("GET", "/") => {
+            let mut text = String::new();
+            let _ = page::form(&mut text, host, &*NETWORKS.lock().await, None);
+            Reply::Page(text)
+        }
+        ("POST", "/save") => save(form, store, host).await,
+        ("GET", "/scan") => {
+            SCANNED.reset();
+            SCAN.signal(());
+            let _ = with_timeout(SCAN_PATIENCE, SCANNED.wait()).await;
+            Reply::Redirect
+        }
+        ("GET", _) => Reply::Redirect,
+        _ => Reply::Refused,
+    })
 }
 
 #[embassy_executor::task(pool_size = PAGES)]
@@ -233,22 +203,29 @@ async fn give_pages(stack: Stack<'static>, store: &'static Shared, host: Name) {
     let mut bytes = [0; REQUEST];
     loop {
         let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
-        socket.set_timeout(Some(PATIENCE));
-        if socket.accept(80).await.is_err() {
+        socket.set_timeout(Some(web::PATIENCE));
+        if socket.accept(web::PORT).await.is_err() {
             continue;
         }
         heard();
         if let Some(reply) = answer(&mut socket, &mut bytes, store, &host).await {
-            let _ = write(&mut socket, &reply).await;
+            let (status, text) = match &reply {
+                Reply::Page(text) | Reply::Saved(text) => (web::OK, text.as_str()),
+                Reply::Redirect => ("302 Found\r\nLocation: http://192.168.4.1/", ""),
+                Reply::Refused => (web::REFUSED, ""),
+            };
+            let _ = web::send(&mut socket, status, text).await;
             if let Reply::Saved(_) = reply {
                 SAVED.signal(());
             }
         }
-        socket.close();
-        let _ = with_timeout(Duration::from_secs(1), socket.flush()).await;
-        socket.abort();
-        let _ = with_timeout(Duration::from_secs(1), socket.flush()).await;
+        web::close(&mut socket).await;
     }
+}
+
+async fn return_to_bridge() -> ! {
+    mode::request(Mode::Bridge);
+    core::future::pending().await
 }
 
 /// Runs the setup until a network is saved, or nobody comes and there is one
@@ -294,7 +271,7 @@ pub async fn run(
             Ok(Either::First(())) => {
                 // For the page to arrive.
                 Timer::after(Duration::from_secs(2)).await;
-                restart(Mode::Bridge);
+                return_to_bridge().await;
             }
             Ok(Either::Second(())) => {
                 scan(&mut controller).await;
@@ -305,8 +282,7 @@ pub async fn run(
         let silent = Instant::now().as_secs() as u32 - HEARD.load(Ordering::Relaxed);
         if saved && u64::from(silent) >= IDLE.as_secs() {
             log::info!("setup: nobody came, back to the saved network");
-            Timer::after(Duration::from_millis(20)).await;
-            restart(Mode::Bridge);
+            return_to_bridge().await;
         }
     }
 }

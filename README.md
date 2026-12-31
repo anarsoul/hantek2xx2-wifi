@@ -18,6 +18,11 @@ It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [em
 
 [PLAN.md](PLAN.md#led) tells what the colours of the LED mean.
 
+## Status
+
+`http://hantek-XXXX.local/` tells whether the scope is connected, the network and its signal, and the voltage of the battery.
+Below 3.4 V the WiFi goes off and the LED flashes purple every two seconds; it comes back at 3.6 V.
+
 ## Documents
 
 - [PLAN.md](PLAN.md): what it will do, the hardware and the stages.

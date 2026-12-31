@@ -37,6 +37,7 @@ const TRAFFIC_MS: u32 = 300;
 fn status(mode: Mode) -> Status {
     match mode {
         Mode::Setup => Status::Setup,
+        Mode::Low => Status::LowBattery,
         Mode::Bridge => Status::bridge(
             WIFI.lock(|w| *w),
             usb::SCOPE.try_get() == Some(true),

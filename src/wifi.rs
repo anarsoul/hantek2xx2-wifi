@@ -1,14 +1,17 @@
 //! The WiFi as a station, and what both modes need for the network.
 
+use core::sync::atomic::{AtomicI8, Ordering};
+
 use bridge::network::Network;
 use bridge::status::Wifi;
-use embassy_futures::select::{Either, select};
+use embassy_futures::select::{Either3, select3};
 use embassy_net::{Config, DhcpConfig, Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::efuse::base_mac_address;
 use esp_hal::peripherals::WIFI;
 use esp_hal::rng::Rng;
-use esp_radio::wifi::sta::StationConfig;
+use esp_radio::wifi::scan::{ScanConfig, ScanTypeConfig};
+use esp_radio::wifi::sta::{ScanMethod, StationConfig};
 use esp_radio::wifi::{
     self as radio, AuthenticationMethodConfig, ControllerConfig, Interface, PowerSaveMode,
     WifiController,
@@ -18,9 +21,9 @@ use static_cell::StaticCell;
 use crate::net::Radio;
 use crate::{led, tcp};
 
-/// Two programs, mDNS, DHCP and one to spare; for the setup three of HTTP,
-/// DHCP and DNS.
-pub const SOCKETS: usize = 6;
+/// Two programs, two of HTTP, mDNS, DHCP and one to spare; for the setup
+/// three of HTTP, DHCP and DNS.
+pub const SOCKETS: usize = 7;
 /// The time between two tries to connect.
 const RETRY: Duration = Duration::from_secs(3);
 
@@ -33,6 +36,16 @@ pub fn limit_power(controller: &mut WifiController<'static>) {
     if let Err(e) = controller.set_max_tx_power(POWER) {
         log::error!("wifi: power: {e:?}");
     }
+}
+
+/// How often the strength of the signal is read.
+const SIGNAL_PERIOD: Duration = Duration::from_secs(3);
+/// In dBm; 0 while it is not known.
+static SIGNAL: AtomicI8 = AtomicI8::new(0);
+
+/// How strong the network is received, in dBm.
+pub fn signal() -> Option<i8> {
+    Some(SIGNAL.load(Ordering::Relaxed)).filter(|&dbm| dbm != 0)
 }
 
 pub type Name = heapless::String<16>;
@@ -62,6 +75,66 @@ pub async fn run_stack(mut runner: Runner<'static, Radio>) {
     runner.run().await
 }
 
+/// An access point of the network.
+struct AccessPoint {
+    bssid: [u8; 6],
+    channel: u8,
+    signal: i8,
+}
+
+/// The station for `network`, at `point` or at the one that the driver
+/// finds the strongest. Its default takes the first one it hears, which may
+/// be the farthest.
+fn config(network: &Network, point: Option<&AccessPoint>) -> Option<radio::Config> {
+    let authentication = if network.password.is_empty() {
+        AuthenticationMethodConfig::Open
+    } else {
+        AuthenticationMethodConfig::Wpa2Personal(network.password.as_str().try_into().ok()?)
+    };
+    let mut station = StationConfig::default()
+        .with_ssid(network.ssid.as_str().try_into().ok()?)
+        .with_authentication(authentication)
+        .with_scan_method(ScanMethod::AllChannels);
+    if let Some(point) = point {
+        station = station.with_bssid(point.bssid).with_channel(point.channel);
+    }
+    Some(radio::Config::Station(station))
+}
+
+/// Searches for the access points of `network`, and gives the strongest.
+async fn strongest(
+    controller: &mut WifiController<'static>,
+    network: &Network,
+) -> Option<AccessPoint> {
+    // The default of 20 ms on a channel misses all but the strong ones.
+    let scan = ScanConfig::default()
+        .with_ssid(network.ssid.as_str().try_into().ok()?)
+        .with_scan_type(ScanTypeConfig::Active {
+            min: esp_hal::time::Duration::from_millis(120),
+            max: esp_hal::time::Duration::from_millis(200),
+        });
+    let found = controller
+        .scan_async(&scan)
+        .await
+        .inspect_err(|e| log::warn!("wifi: search: {e:?}"))
+        .ok()?;
+    let points = found.into_iter().map(|ap| AccessPoint {
+        bssid: ap.bssid,
+        channel: ap.channel,
+        signal: ap.signal_strength,
+    });
+    points
+        .inspect(|p| {
+            log::info!(
+                "wifi: {:02x?}, channel {}, {} dBm",
+                p.bssid,
+                p.channel,
+                p.signal
+            )
+        })
+        .max_by_key(|p| p.signal)
+}
+
 /// Starts the radio as a station of `network`; `connect` is to run then.
 pub fn station(
     wifi: WIFI<'static>,
@@ -72,19 +145,10 @@ pub fn station(
     Stack<'static>,
     Runner<'static, Radio>,
 )> {
-    let authentication = if network.password.is_empty() {
-        AuthenticationMethodConfig::Open
-    } else {
-        AuthenticationMethodConfig::Wpa2Personal(network.password.as_str().try_into().ok()?)
-    };
-    let station = StationConfig::default()
-        .with_ssid(network.ssid.as_str().try_into().ok()?)
-        .with_authentication(authentication);
-    let config = ControllerConfig::default().with_initial_config(radio::Config::Station(station));
-    let mut controller = WifiController::new(wifi, config)
+    let config = ControllerConfig::default().with_initial_config(config(network, None)?);
+    let controller = WifiController::new(wifi, config)
         .inspect_err(|e| log::error!("wifi: {e:?}"))
         .ok()?;
-    limit_power(&mut controller);
 
     let mut dhcp = DhcpConfig::default();
     dhcp.hostname = host.try_into().ok();
@@ -92,14 +156,41 @@ pub fn station(
     Some((controller, stack, runner))
 }
 
-/// Keeps the station connected.
+/// After so many failures in a row one try is left to the driver: the
+/// strongest access point may be the one that refuses.
+const DRIVER_CHOOSES: u32 = 3;
+
+/// Keeps the station connected, each time to the access point that is the
+/// strongest then.
 #[embassy_executor::task]
-pub async fn connect(mut controller: WifiController<'static>) {
+pub async fn connect(mut controller: WifiController<'static>, network: Network) {
     let mut client = tcp::CLIENT.receiver().unwrap();
+    let mut failures = 0;
     loop {
+        // The one of the last time is let go before the search.
+        if let Some(any) = config(&network, None) {
+            let _ = controller.set_config(&any);
+        }
+        limit_power(&mut controller);
+        let point = strongest(&mut controller, &network).await;
+        if failures % DRIVER_CHOOSES != DRIVER_CHOOSES - 1
+            && let Some(point) = &point
+            && let Some(pinned) = config(&network, Some(point))
+            && let Err(e) = controller.set_config(&pinned)
+        {
+            log::warn!("wifi: {e:?}");
+        }
         match controller.connect_async().await {
-            Ok(info) => log::info!("wifi: connected, channel {}", info.channel),
+            Ok(info) => {
+                log::info!(
+                    "wifi: connected, {:02x?}, channel {}",
+                    info.bssid,
+                    info.channel
+                );
+                failures = 0;
+            }
             Err(e) => {
+                failures += 1;
                 log::warn!("wifi: {e:?}");
                 led::wifi(Wifi::Failed);
                 Timer::after(RETRY).await;
@@ -117,14 +208,27 @@ pub async fn connect(mut controller: WifiController<'static>) {
             if let Err(e) = controller.set_power_saving(power) {
                 log::warn!("wifi: {e:?}");
             }
-            match select(controller.wait_for_disconnect_async(), client.changed()).await {
-                Either::First(info) => {
+            let read_signal = async {
+                loop {
+                    let dbm = controller.rssi().ok().and_then(|dbm| dbm.try_into().ok());
+                    SIGNAL.store(dbm.unwrap_or(0), Ordering::Relaxed);
+                    Timer::after(SIGNAL_PERIOD).await;
+                }
+            };
+            let events = select3(
+                controller.wait_for_disconnect_async(),
+                client.changed(),
+                read_signal,
+            );
+            match events.await {
+                Either3::First(info) => {
                     log::warn!("wifi: disconnected, {:?}", info.map(|i| i.reason));
                     break;
                 }
-                Either::Second(_) => {}
+                Either3::Second(_) | Either3::Third(()) => {}
             }
         }
+        SIGNAL.store(0, Ordering::Relaxed);
         led::wifi(Wifi::Connecting);
     }
 }

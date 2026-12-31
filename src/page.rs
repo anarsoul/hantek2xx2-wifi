@@ -1,7 +1,8 @@
-//! The pages of the setup.
+//! The pages of the setup, and the status page.
 
 use core::fmt::{Display, Formatter, Result, Write};
 
+use crate::battery::Power;
 use crate::network::{Invalid, List};
 
 const HEAD: &str = "<!DOCTYPE html><html lang=en><meta charset=utf-8>\
@@ -79,6 +80,68 @@ pub fn failed(to: &mut impl Write) -> Result {
     write!(to, "{HEAD}<p class=bad>The network could not be saved.")
 }
 
+/// What the status page tells.
+pub struct Report<'a> {
+    pub host: &'a str,
+    pub ssid: &'a str,
+    pub address: [u8; 4],
+    /// In dBm.
+    pub signal: Option<i8>,
+    /// The name of the scope at the USB port.
+    pub scope: Option<&'a str>,
+    /// A program is connected.
+    pub busy: bool,
+    pub power: Power,
+    /// The voltage at the battery input in mV.
+    pub input: u16,
+}
+
+/// The status page. It loads itself again every five seconds.
+pub fn status(to: &mut impl Write, report: &Report) -> Result {
+    write!(to, "{HEAD}<meta http-equiv=refresh content=5><p>USB: ")?;
+    match report.scope {
+        Some(name) => write!(to, "<b>{}</b> connected", Text(name))?,
+        None => to.write_str("<b class=bad>no scope</b>")?,
+    }
+    let [a, b, c, d] = report.address;
+    write!(
+        to,
+        "<p>Network: <b>{}</b>, {a}.{b}.{c}.{d}<p>Signal: ",
+        Text(report.ssid)
+    )?;
+    match report.signal {
+        Some(dbm) => write!(to, "<b>{dbm} dBm</b>, {}", quality(dbm))?,
+        None => to.write_str("not known")?,
+    }
+    to.write_str("<p>Battery: ")?;
+    match report.power {
+        Power::Unknown => to.write_str("not measured")?,
+        Power::Usb => to.write_str("<b>powered from USB</b>, the battery is not measured")?,
+        Power::Battery(mv) => {
+            let volts = (mv + 5) / 10;
+            write!(to, "<b>{}.{:02} V</b>", volts / 100, volts % 100)?;
+            if let Some(percent) = report.power.percent() {
+                write!(to, ", about {percent} %")?;
+            }
+        }
+    }
+    write!(to, " <small>({} mV at GPIO3)</small>", report.input)?;
+    let busy = if report.busy {
+        "a program is connected"
+    } else {
+        "free"
+    };
+    write!(to, "<p>{}.local, port 5025: {busy}", Text(report.host))
+}
+
+fn quality(dbm: i8) -> &'static str {
+    match dbm {
+        -60.. => "good",
+        -72..-60 => "fair",
+        _ => "weak",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +168,45 @@ mod tests {
         let mut page = String::new();
         form(&mut page, "h", &List::new(), Some(Invalid::Password)).unwrap();
         assert!(page.contains("8 to 63"));
+    }
+
+    fn report(scope: Option<&str>, signal: Option<i8>, power: Power) -> String {
+        let report = Report {
+            host: "hantek-1234",
+            ssid: "a<b",
+            address: [10, 0, 0, 7],
+            signal,
+            scope,
+            busy: false,
+            power,
+            input: 1700,
+        };
+        let mut page = String::new();
+        status(&mut page, &report).unwrap();
+        page
+    }
+
+    #[test]
+    fn tells_the_status() {
+        let page = report(Some("Hantek 2C72"), Some(-65), Power::Battery(3678));
+        for text in [
+            "<b>Hantek 2C72</b> connected",
+            "<b>a&lt;b</b>, 10.0.0.7",
+            "<b>-65 dBm</b>, fair",
+            "<b>3.68 V</b>, about 17 %",
+            "(1700 mV at GPIO3)",
+            "port 5025: free",
+        ] {
+            assert!(page.contains(text), "{text}: {page}");
+        }
+    }
+
+    #[test]
+    fn tells_what_is_not_there() {
+        let page = report(None, None, Power::Usb);
+        for text in ["no scope", "Signal: not known", "powered from USB"] {
+            assert!(page.contains(text), "{text}");
+        }
+        assert!(report(None, None, Power::Battery(3405)).contains("3.41 V"));
     }
 }

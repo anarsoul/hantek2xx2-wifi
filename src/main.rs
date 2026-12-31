@@ -11,10 +11,12 @@ mod led;
 mod mdns;
 mod mode;
 mod net;
+mod power;
 mod setup;
 mod store;
 mod tcp;
 mod usb;
+mod web;
 mod wifi;
 
 use embassy_executor::Spawner;
@@ -27,6 +29,7 @@ use esp_hal::timer::timg::TimerGroup;
 use static_cell::StaticCell;
 
 use crate::mode::Mode;
+use crate::power::Battery;
 use crate::store::Store;
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -57,14 +60,17 @@ async fn main(spawner: Spawner) {
     let mut store = Store::new(flash);
     let network = store.load().await;
     let asked = mode::take();
-    let mode = if network.is_some() {
-        asked
-    } else {
-        Mode::Setup
+    let mut battery = Battery::new(peripherals.ADC1, peripherals.GPIO3);
+    let power = battery.read();
+    let mode = match asked {
+        // Before the radio starts, which takes the most.
+        _ if !power.enough(asked == Mode::Low) => Mode::Low,
+        Mode::Bridge | Mode::Low if network.is_some() => Mode::Bridge,
+        _ => Mode::Setup,
     };
     let host = wifi::host();
     log::info!(
-        "{} {}, {host}, {mode:?}",
+        "{} {}, {host}, {mode:?}, {power:?}",
         env!("CARGO_PKG_NAME"),
         env!("CARGO_PKG_VERSION")
     );
@@ -78,15 +84,19 @@ async fn main(spawner: Spawner) {
     spawner.spawn(led.unwrap());
     spawner.spawn(mode::button(peripherals.GPIO0, mode).unwrap());
 
+    spawner.spawn(power::run(battery, mode).unwrap());
+
     match (mode, network) {
+        (Mode::Low, _) => {}
         (Mode::Bridge, Some(network)) => {
             let usb = usb::run(peripherals.USB_FS, peripherals.GPIO20, peripherals.GPIO19);
             spawner.spawn(usb.unwrap());
             let station = wifi::station(peripherals.WIFI, &network, &host);
             let (controller, stack, runner) = station.expect("the radio");
             spawner.spawn(wifi::run_stack(runner).unwrap());
-            spawner.spawn(wifi::connect(controller).unwrap());
+            spawner.spawn(wifi::connect(controller, network.clone()).unwrap());
             spawner.spawn(wifi::address(stack).unwrap());
+            web::start(spawner, stack, &host, &network.ssid);
             spawner.spawn(mdns::run(stack, host).unwrap());
             tcp::start(spawner, stack);
         }

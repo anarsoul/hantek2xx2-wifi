@@ -8,6 +8,7 @@
 
 use bridge::descriptor::{self, LONGEST, MANUFACTURER};
 use embassy_futures::select::{Either, Either3, select, select3};
+use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::pipe::Pipe;
 use embassy_sync::signal::Signal;
@@ -29,6 +30,16 @@ pub static TO_SCOPE: Pipe<CriticalSectionRawMutex, 512> = Pipe::new();
 pub static FROM_SCOPE: Pipe<CriticalSectionRawMutex, 8192> = Pipe::new();
 /// Whether there is a scope that can be opened.
 pub static SCOPE: Watch<CriticalSectionRawMutex, bool, 4> = Watch::new();
+
+type Text = heapless::String<LONGEST>;
+
+/// The name that the scope gives itself (its product string).
+static NAME: Mutex<CriticalSectionRawMutex, Option<Text>> = Mutex::new(None);
+
+/// The name of the scope, if there is one.
+pub fn name() -> Option<Text> {
+    (SCOPE.try_get() == Some(true)).then(|| NAME.lock(|n| n.clone()).unwrap_or_default())
+}
 
 /// Asks the task to open the port, or to close it.
 static REQUEST: Signal<CriticalSectionRawMutex, bool> = Signal::new();
@@ -232,6 +243,7 @@ async fn serve<'d, A: UsbHostAllocator<'d>>(
         .alloc_pipe::<pipe::Bulk, pipe::Out>(device.device_address, &info, device.split())
         .map_err(Error::Host)?;
 
+    NAME.lock(|n| *n = product);
     REQUEST.reset();
     SCOPE.sender().send(true);
     let session = select3(
