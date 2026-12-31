@@ -6,10 +6,10 @@ use bridge::mss;
 use embassy_net_driver::{Capabilities, Driver, HardwareAddress, LinkState, RxToken};
 use esp_radio::wifi::Interface;
 
-/// Bytes of a TCP segment that the bridge sends: a packet of 256 bytes with
-/// its headers. The transmitter runs at so little power that long frames are
-/// lost, see `PLAN.md`.
-const SEGMENT: u16 = 216;
+/// Bytes of a TCP segment that the bridge sends: a packet of 552 bytes with
+/// its headers. The transmitter runs at little power, and long frames were
+/// lost with the antenna the wrong way round, see `PLAN.md`.
+const SEGMENT: u16 = 512;
 
 pub struct Radio(pub Interface);
 

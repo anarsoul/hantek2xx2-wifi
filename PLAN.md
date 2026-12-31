@@ -191,9 +191,17 @@ The antenna has since been soldered on the right way round.
 So the firmware now transmits at 7 dBm, two levels above the least: the driver has 2, 5, 7, 8.5, 11 dBm and more, up to 20 dBm.
 At 7 dBm it was tried on that board, and it works; the levels above were not tried since the antenna was turned round.
 
-The bridge asks for TCP segments that fit packets of 256 bytes.
-Before that, replies of about 540 bytes and more did not arrive, and connections were slow or failed.
+The bridge asks for TCP segments of 512 bytes, so that packets have 552 at the most; up to v0.1.0 it was 216, for packets of 256.
+Before the 216, replies of about 540 bytes and more did not arrive, and connections were slow or failed.
 Whether the short segments cured that is not known: with the board put up again, segments of 1400 bytes worked just as well.
+
+## The rate of the frames
+
+Measured with `WAV:FRAM?` and a 2C72, one channel at 200 ns/div and `SYST:REM ON`, 10 s for each number.
+
+With segments of 512 bytes instead of 216, at -30 dBm before and -44 dBm after, a frame of 3 KB arrives in 38 ms to 39 ms instead of 41 ms.
+That makes 16.0 to 17.1 frames a second instead of 16.4 to 16.5, and with a second query sent ahead 22.4 instead of 21.0.
+So the size of the segments is not what limits the rate.
 
 ## Several access points
 

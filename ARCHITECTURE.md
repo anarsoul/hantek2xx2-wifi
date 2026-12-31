@@ -128,7 +128,7 @@ What another firmware left there is taken for no network, and is erased only whe
   While connected it stays where it is, also when another access point becomes stronger.
   It turns the power saving of the radio off while a program has the scope: with it a command would wait for the next beacon.
 - `wifi::limit_power` sets the transmitter to 7 dBm in both modes, see [PLAN.md](PLAN.md#the-power-of-the-transmitter).
-- `net::Radio` lowers the segment size that the other side names when it connects, so that packets have 256 bytes at the most.
+- `net::Radio` lowers the segment size that the other side names when it connects, so that packets have 552 bytes at the most.
   The MTU itself stays: DHCP needs longer packets.
 - `led::wifi` is told by `connect` when a try failed, and by `address` when there is an address or none.
 - Two tasks listen on port 5025.
