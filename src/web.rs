@@ -130,6 +130,7 @@ impl Bridge {
             ssid: &self.ssid,
             address: address(self.stack),
             signal: wifi::signal(),
+            point: wifi::point(),
             scope: scope.as_deref(),
             busy: tcp::CLIENT.try_get() == Some(true),
             updating: ota::busy(),

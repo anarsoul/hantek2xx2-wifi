@@ -3,10 +3,13 @@
 use core::sync::atomic::{AtomicI8, Ordering};
 
 use bridge::network::Network;
+use bridge::page::Point;
 use bridge::status::Wifi;
 use embassy_futures::select::{Either3, select3};
 use embassy_net::udp::{PacketMetadata, UdpSocket};
 use embassy_net::{Config, ConfigV4, DhcpConfig, Runner, Stack, StackResources};
+use embassy_sync::blocking_mutex::Mutex;
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Timer};
 use esp_hal::efuse::base_mac_address;
 use esp_hal::peripherals::WIFI;
@@ -56,6 +59,14 @@ static SIGNAL: AtomicI8 = AtomicI8::new(0);
 /// How strong the network is received, in dBm.
 pub fn signal() -> Option<i8> {
     Some(SIGNAL.load(Ordering::Relaxed)).filter(|&dbm| dbm != 0)
+}
+
+/// The access point, while there is one.
+static POINT: Mutex<CriticalSectionRawMutex, Option<Point>> = Mutex::new(None);
+
+/// The access point that the bridge is connected to.
+pub fn point() -> Option<Point> {
+    POINT.lock(|p| *p)
 }
 
 pub type Name = heapless::String<16>;
@@ -212,6 +223,11 @@ pub async fn connect(
                     info.bssid,
                     info.channel
                 );
+                let point = Point {
+                    bssid: info.bssid,
+                    channel: info.channel,
+                };
+                POINT.lock(|p| *p = Some(point));
                 failures = 0;
             }
             Err(e) => {
@@ -257,6 +273,7 @@ pub async fn connect(
         }
         stack.set_config_v4(ConfigV4::None);
         SIGNAL.store(0, Ordering::Relaxed);
+        POINT.lock(|p| *p = None);
         led::wifi(Wifi::Connecting);
     }
 }

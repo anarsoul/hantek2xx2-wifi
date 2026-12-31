@@ -170,6 +170,7 @@ Otherwise any web page could send commands as the body of a `POST`.
 
 `src/page/bridge.html` and `style.css` are put into the firmware as they are; `page::BRIDGE` joins them.
 The page asks for `/api/status` and knows nothing else about the bridge.
+`bssid` and `channel` there are those of the access point (`wifi::point`), for a network that has several; the page does not show them.
 The pages of the setup share the style but work without scripts, since what phones open by themselves may not run any.
 
 | Request | What it does |

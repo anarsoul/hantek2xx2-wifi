@@ -225,6 +225,13 @@ In a network with several access points the board was once at -80 dBm and minute
 Since then it searches before it connects and takes the strongest: on a board it was at -25 to -29 dBm after that.
 Whether the board was in the same place each time was not written down.
 
+On 2026-12-31 the board had a bad time of more than an hour, at -51 to -53 dBm for most of it:
+with a program at work 10 to 25 % of the pings to it were lost and none of those to another ESP32 in the network, and a script got 4 to 18 frames a second.
+Later, with the same firmware and nothing moved, none was lost, at the same signal, and hantek2xx2-gui got 31 frames a second.
+The access point of the bad time is not known: since then `bssid` and `channel` of the status tell it, tried on a board.
+With USB on the second core short queries lost fewer packets then, but the frames did not come faster, with and without polling in place of sleep.
+So that is not in the firmware.
+
 ## The battery
 
 GPIO3 is wired to a divider on the board that was tried; the other pins from GPIO1 to GPIO10 are free.

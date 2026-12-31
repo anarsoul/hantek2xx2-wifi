@@ -93,6 +93,23 @@ pub fn failed(to: &mut impl Write) -> Result {
     write!(to, "{HEAD}<p class=bad>The network could not be saved.")
 }
 
+/// The access point that the bridge is connected to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Point {
+    pub bssid: [u8; 6],
+    pub channel: u8,
+}
+
+/// Its address, as it is written on access points.
+struct Address([u8; 6]);
+
+impl Display for Address {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let [a, b, c, d, e, g] = self.0;
+        write!(f, "\"{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}\"")
+    }
+}
+
 /// What the status tells.
 pub struct Report<'a> {
     pub version: &'a str,
@@ -105,6 +122,8 @@ pub struct Report<'a> {
     pub address: [u8; 4],
     /// In dBm.
     pub signal: Option<i8>,
+    /// The access point: a network can have several.
+    pub point: Option<Point>,
     /// The name of the scope at the USB port.
     pub scope: Option<&'a str>,
     /// A program is connected.
@@ -164,7 +183,7 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
     write!(
         to,
         "{{\"version\":{},\"slot\":{},\"uptime\":{},\"host\":{},\"ssid\":{},\"address\":\"{a}.{b}.{c}.{d}\",\
-         \"signal\":{},\"scope\":{},\"busy\":{},\"updating\":{},\"power\":\"{power}\",\
+         \"signal\":{},\"bssid\":{},\"channel\":{},\"scope\":{},\"busy\":{},\"updating\":{},\"power\":\"{power}\",\
          \"battery_mv\":{},\"battery_level\":{},\"input_mv\":{},\"token\":{},\"stack_free\":{},\"flash\":{}}}",
         Json(report.version),
         Maybe(report.slot),
@@ -172,6 +191,8 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
         Json(report.host),
         Json(report.ssid),
         Maybe(report.signal),
+        Maybe(report.point.map(|point| Address(point.bssid))),
+        Maybe(report.point.map(|point| point.channel)),
         Maybe(report.scope.map(Json)),
         report.busy,
         report.updating,
@@ -221,6 +242,10 @@ mod tests {
             ssid: "a\"\\\n<b",
             address: [10, 0, 0, 7],
             signal,
+            point: signal.map(|_| Point {
+                bssid: [0x80, 0x69, 0x1a, 0, 0x0b, 0xcc],
+                channel: 9,
+            }),
             scope,
             busy: false,
             updating: false,
@@ -242,7 +267,8 @@ mod tests {
             report(Some("Hantek 2C72"), Some(-65), Power::Battery(3678)),
             r#"{"version":"0.1.0+abc","slot":1,"uptime":61,"host":"hantek-1234","ssid":"a\"\\\u000a<b","#
                 .to_owned()
-                + r#""address":"10.0.0.7","signal":-65,"scope":"Hantek 2C72","busy":false,"#
+                + r#""address":"10.0.0.7","signal":-65,"bssid":"80:69:1a:00:0b:cc","channel":9,"#
+                + r#""scope":"Hantek 2C72","busy":false,"#
                 + r#""updating":false,"power":"battery","battery_mv":3678,"battery_level":3,"#
                 + r#""input_mv":1700,"token":true,"stack_free":34432,"flash":"QIO 40 MHz"}"#
         );
@@ -252,7 +278,7 @@ mod tests {
     fn tells_what_is_not_there() {
         let text = report(None, None, Power::Usb);
         for part in [
-            r#""signal":null"#,
+            r#""signal":null,"bssid":null,"channel":null"#,
             r#""scope":null"#,
             r#""power":"usb","battery_mv":null,"battery_level":null"#,
         ] {
