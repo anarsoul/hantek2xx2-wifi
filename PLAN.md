@@ -121,6 +121,8 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 - [x] Stage 9: a case, in `case/`.
   The board, the cell and the connector fit into it.
   Not tried: how warm it gets inside, and the WiFi with the case closed.
+  In the variant for a pack of 70.5 x 22.75 x 18.5 mm everything fits too.
+  The cell is nearer to the antenna there than in the small case; what that does to the WiFi was not tried.
 
 - [ ] Stage 9: the page with buttons, the token and updates over the air.
   In Chromium, against a made-up bridge: the status, the token right, wrong and missing, an update, and a bridge that goes and comes back.

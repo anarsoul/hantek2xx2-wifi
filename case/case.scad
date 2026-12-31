@@ -2,11 +2,16 @@
 //
 // Seen from above with the USB port on the left, from the front to the back:
 // the board, a lane for the connector and the wires, the cell.
+// With the large cell there is no lane: the connector lies behind the board, away from the antenna,
+// and the board stands on legs, so that it is as close to the lid as in the small case.
+// Its bulge points to the board, and its end with the wires away from the USB port.
 // The origin is the inner corner at the floor, next to the USB port and the pad TX.
 // Millimetres. "check" marks what was only estimated from photos;
 // a board, a cell and a connector fit with these numbers, but check yours.
 
 part = "all"; // [all, base, lid, base_print, lid_print, clash_base, clash_lid, clash_parts]
+battery = "small"; // [small, large]
+large = battery == "large";
 
 /* [Board: published numbers, compared with a photo] */
 pcb_l = 23.5;
@@ -26,13 +31,16 @@ glue_h = 2;             // measured: the drop of glue below the board
 glue_d = 10;
 
 /* [Cell and connector] */
-bat_l = 44;             // measured, as are the next two; the label says 603040
-bat_w = 21.1;
-bat_t = 6.2;
-bat_swell = 1;          // room for the cell to swell
-con_l = 15;             // check, with the glue
-con_w = 8.5;            // check
-con_t = 7.5;            // check
+// The small cell was measured; its label says 603040. The large one is a pack of 1200 mAh for RC cars,
+// with the size that its seller gives.
+bat_l = large ? 70.5 : 44;
+bat_w = large ? 22.75 : 21.1;
+bat_t = large ? 18.5 : 6.2;
+bat_swell = large ? 0.5 : 1;    // room for the cell to swell; check for the large one
+// The connector, plugged together: check. With the glue for the small cell, an SM-2P for the large one.
+con_l = large ? 36 : 15;
+con_w = large ? 10 : 8.5;
+con_t = large ? 8 : 7.5;
 
 /* [Plug of the USB cable] */
 plug_w = 12.6;          // check
@@ -55,7 +63,12 @@ $fn = 32;
 e = 0.01;
 rib = 1.2;
 
-under = glue_h + 0.5;             // floor to the bottom of the board
+lip = 4;                          // depth of the snaps of the lid
+hook_lip = 2;                     // the same above the cell
+over = 5.45;                      // top of the board to the lid, with the large cell
+in_h = large ? max(bat_t + bat_swell + hook_lip, con_t + 0.5)
+    : max(glue_h + 0.5 + pcb_t + usb_h + 1.6, bat_t + bat_swell + hook_lip, con_t + 0.5);
+under = large ? in_h - over - pcb_t : glue_h + 0.5;     // floor to the bottom of the board
 edge = 1;                         // wall to the edge of the board, for the wires that go round it
 pcb_x = edge;
 pcb_y = gap;
@@ -64,12 +77,10 @@ usb_y = pcb_y + pcb_w / 2;
 usb_z = pcb_top + usb_h / 2;
 lane_y = pcb_y + pcb_w + gap + rib;
 lane_w = con_w + 0.5;
-bat_y = lane_y + lane_w + rib;
-lip = 4;                          // depth of the snaps of the lid
-hook_lip = 2;                     // the same above the cell
-in_l = max(bat_l + 2.5, pcb_x + pcb_l + 6);
+bat_y = large ? lane_y : lane_y + lane_w + rib;
+wire_end = 5.5;                   // the large cell: longer than it by this, for the wires at its end
+in_l = max(bat_l + (large ? wire_end : 2.5), pcb_x + pcb_l + 6);
 in_w = bat_y + bat_w + 1;
-in_h = max(pcb_top + usb_h + 1.6, bat_t + bat_swell + hook_lip, con_t + 0.5);
 hook_x = [in_l * 0.25, in_l * 0.75];
 boot = [pcb_x + button_x, pcb_y + button_y];
 reset = [pcb_x + button_x, pcb_y + pcb_w - button_y];
@@ -95,7 +106,15 @@ module plug() translate([-wall - e, usb_y, usb_z]) rotate([90, 0, 90])
     linear_extrude(wall - usb_skin + e) offset(1.5) square([plug_w - 3, plug_h - 3], center = true);
 
 // ---- The snaps: [centre, length, turn, depth] of each. The turn points y at the wall.
-snaps = [
+snaps = large ? [
+    [[34, 0], 9, 180, lip],
+    [[in_l - 10.5, 0], 9, 180, lip],
+    [[in_l, usb_y], 9, -90, lip],
+    [[0, bat_y + bat_w / 2], 9, 90, hook_lip],
+    [[in_l, bat_y + bat_w / 2], 9, -90, hook_lip],
+    [[hook_x[0], in_w], 8, 0, hook_lip],
+    [[hook_x[1], in_w], 8, 0, hook_lip],
+] : [
     [[pcb_x + pcb_l + (in_l - pcb_x - pcb_l) / 2 + 0.5, 0], 9, 180, lip],
     [[0, lane_y + lane_w / 2], 7, 90, lip],
     [[in_l, lane_y + lane_w / 2], 7, -90, lip],
@@ -132,8 +151,10 @@ module base() {
     box([pcb_x + 11, pcb_y + pcb_w + gap, -e], [pcb_l - 11 + gap + 1.6, rib, pcb_top + 1]);
     box([pcb_x + pcb_l + gap, -e, -e], [1.6, 3.8, pcb_top + 1]);
     box([pcb_x + pcb_l + gap, pcb_y + pcb_w + gap - 3.5, -e], [1.6, 3.6, pcb_top + 1]);
-    // Between the lane and the cell, open at both ends for the wires.
-    for (x = [7, in_l - 7 - 11]) box([x, bat_y - rib, -e], [11, rib, bat_t - 1]);
+    // Between the connector and the cell, open at both ends for the wires.
+    for (x = [large ? 32 : 7, in_l - 7 - 11]) box([x, bat_y - rib, -e], [11, rib, large ? 11 : bat_t - 1]);
+    // Keeps the large cell off its wires.
+    if (large) box([bat_l + 1, in_w - 9, -e], [1.5, 9 + e, 9]);
 }
 
 module lid() {
@@ -151,7 +172,7 @@ module lid() {
             for (x = [pcb_x + 3.2, pcb_x + pcb_l - 3], y = [pcb_y + 0.1, pcb_y + pcb_w - 1.4])
                 box([x, y, pcb_top + 0.2], [1.8, 1.3, in_h - pcb_top]);
             // Wide pads over the cell, with room for it to swell.
-            for (x = [9, in_l - 15]) box([x, bat_y + 3, bat_t + bat_swell], [6, bat_w - 6, in_h - bat_t - bat_swell + e]);
+            for (x = [large ? 20 : 9, in_l - 15]) box([x, bat_y + 3, bat_t + bat_swell], [6, bat_w - 6, in_h - bat_t - bat_swell + e]);
             // Leads a paper clip to BOOT.
             translate([boot[0], boot[1], pcb_top + button_h + 0.6])
                 cylinder(d = 4, h = in_h - pcb_top - button_h - 0.6 + e);
@@ -170,7 +191,7 @@ module lid() {
         translate([0, 0, in_h - e]) linear_extrude(0.6) tongue(0);
         // Air over the chip and behind the board.
         for (y = [4.9, 7.7, 10.5]) slot(pcb_x + 13.5, pcb_x + pcb_l + 1, y, 1.6, in_h - e, lid_t + 1);
-        for (y = [5 : 2.8 : 17]) slot(pcb_x + pcb_l + 3.5, in_l - 2.5, y, 1.6, in_h - e, lid_t + 1);
+        for (y = [5 : 2.8 : 17]) slot(pcb_x + pcb_l + 3.5, large ? 46 : in_l - 2.5, y, 1.6, in_h - e, lid_t + 1);
     }
     translate([reset[0], reset[1], pcb_top + button_h + reset_gap])
         cylinder(d = 2.4, h = in_h + 0.7 - pcb_top - button_h - reset_gap);
@@ -190,14 +211,14 @@ module board() {
     color("red") box([pcb_x + pcb_l - 2, pcb_y + 4.3, pcb_top], [2.1, 6.2, 1]);
     color("#def") translate([pcb_x + glue_d / 2 + 0.3, usb_y + 1, under - glue_h]) cylinder(d = glue_d, h = glue_h);
 }
-module cell() color("lightgray") box([(in_l - bat_l) / 2, bat_y + 0.5, 0.02], [bat_l, bat_w, bat_t + bat_swell - 0.04]);
-module connector() color("ivory") box([in_l / 2 - con_l / 2, lane_y + 0.25, 0.02], [con_l, con_w, con_t]);
+module cell() color("lightgray") box([large ? 0.5 : (in_l - bat_l) / 2, bat_y + 0.5, 0.02], [bat_l, bat_w, bat_t + bat_swell - 0.04]);
+module connector() color("ivory") box(large ? [in_l - con_l - 1, 4, 0.02] : [in_l / 2 - con_l / 2, lane_y + 0.25, 0.02], [con_l, con_w, con_t]);
 module contents() { board(); cell(); connector(); }
 
 if (part == "all") {
     base();
     contents();
-    translate([0, 0, 22]) lid();
+    translate([0, 0, in_h + 12.8]) lid();
 }
 if (part == "base") base();
 if (part == "lid") lid();

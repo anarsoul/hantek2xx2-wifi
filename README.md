@@ -63,6 +63,8 @@ Press RESET to start it again; BOOT does the same.
 
 [case/case.scad](case/case.scad) is a case for the board with a LiPo cell of 44 x 21.1 x 6.2 mm beside it, for OpenSCAD.
 Print `case/base.stl` and `case/lid.stl` as they lie, without supports.
+For a pack of 70.5 x 22.75 x 18.5 mm, the size of an 18650 in a sleeve with a bulge at its side, print `case/base-large.stl` and `case/lid-large.stl` instead.
+That one is `battery = "large"` in the file.
 RESET is under a tongue in the lid, and BOOT behind a hole for a paper clip.
 For another cell or connector, change the numbers at the top of the file and export the parts `base_print` and `lid_print` again.
 
