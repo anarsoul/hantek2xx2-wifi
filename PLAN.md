@@ -103,6 +103,9 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   Before that the red LED stayed lit in the sleep, because the hold of GPIO48 did not work there.
   Tried without the sleep: it is dark with the pin low, lit with the pin high and dim with the pin let go.
   Now the hold is enabled for the deep sleep too.
+- [x] Stage 9: a case, in `case/`.
+  The board, the cell and the connector fit into it.
+  Not tried: how warm it gets inside, and the WiFi with the case closed.
 
 ## To find out on a board
 

@@ -26,6 +26,13 @@ Below 3.4 V the WiFi goes off and the LED flashes purple every two seconds; it c
 On the battery the bridge goes into deep sleep after a minute without a scope, and the LED is dark.
 Press RESET to start it again; BOOT does the same.
 
+## Case
+
+[case/case.scad](case/case.scad) is a case for the board with a LiPo cell of 44 x 21.1 x 6.2 mm beside it, for OpenSCAD.
+Print `case/base.stl` and `case/lid.stl` as they lie, without supports.
+RESET is under a tongue in the lid, and BOOT behind a hole for a paper clip.
+For another cell or connector, change the numbers at the top of the file and export the parts `base_print` and `lid_print` again.
+
 ## Documents
 
 - [PLAN.md](PLAN.md): what it will do, the hardware and the stages.
