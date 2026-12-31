@@ -7,6 +7,7 @@
 
 extern crate alloc;
 
+mod flash;
 mod led;
 mod mdns;
 mod mode;
@@ -89,6 +90,9 @@ async fn main(spawner: Spawner) {
     let flash = Flash::new(peripherals.FLASH, Default::default()).expect("the flash");
     let mut store = Store::new(flash);
     ota::start(&mut store).await;
+    // After the start was counted: if this fails, the firmware before comes
+    // back.
+    flash::start();
     let network = store.network().await;
     let token = store.token().await;
     let store = STORE.init(Mutex::new(store));

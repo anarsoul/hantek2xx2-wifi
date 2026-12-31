@@ -37,6 +37,7 @@ The program:
 | --- | --- |
 | `src/main.rs` | The start, and the tasks of each mode. |
 | `src/mode.rs` | Bridge, setup, low battery or sleep, the flag in the RTC memory, and the button. |
+| `src/flash.rs` | Reads the flash with four lines, and at which clock. |
 | `src/led.rs` | The WS2812, through the RMT. |
 | `src/store.rs` | The saved network, the token and the trial, in the partition `nvs`. |
 | `src/ota.rs` | Updates over the air, and the way back. |
@@ -66,6 +67,11 @@ With a low battery the mode is `Mode::Low`, and otherwise, without a network, th
 The modes change only by a restart, so the radio is set up once.
 All tasks run in one executor on the first core; the threads of the radio are run by esp-rtos.
 After a panic the board restarts (`custom_halt`).
+
+`flash::start` sets the flash to QIO, since the bootloader of espflash leaves it in DIO.
+It comes after `ota::start`, so that a start that fails there is counted and the firmware before comes back.
+It runs from SRAM with the caches suspended, sets the bit QE of the chip only until the power goes, and stays in DIO when the chip does not take it or then reads something else.
+`flash` of `/api/status` tells the mode, the clock, the ID of the chip, and its second status register before and after.
 
 `link.x` is the linker script, `linkall.x` of esp-hal with one more section, `.rwtext.scope`:
 the code that carries the USB bytes runs from SRAM, because the misses of the flash cache made it slow.

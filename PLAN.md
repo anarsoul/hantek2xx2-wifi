@@ -212,6 +212,12 @@ Without `SYST:REM ON` it is 21 a second, as before that.
 How much the setup and an update over the air use was not measured.
 With that and the processor back at 80 MHz it is 27 ms, 26 a second, and 32.5 with a query ahead.
 So it stays at 80 MHz, for the battery; the current was not measured at either.
+The firmware now sets the flash to QIO itself, so that the header of the bootloader does not matter and an update over the air brings it.
+The chip of the board is `464016`, and its bit QE was set already.
+At 40 MHz a frame takes 27 ms, 24 a second and 32.2 with a query ahead, as with DIO at 80 MHz.
+At 80 MHz it is 25 ms to 26 ms, 24.5 and 27.4 a second in two runs, and 34.5 with a query ahead.
+Updates over the air went from DIO to QIO at 40 MHz and from there to QIO at 80 MHz, with the network still saved.
+Not tried: a chip without QE set, and one that refuses it, which is to stay in DIO.
 
 ## Several access points
 
