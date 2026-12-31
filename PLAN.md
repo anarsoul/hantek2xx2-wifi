@@ -17,9 +17,13 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   With 5 V there the scope charges as well, so the supply needs current for both.
   Not tried: a supply at the pad `5V` with a scope connected.
   Do not connect the board to a computer while the pad has 5 V from elsewhere.
-- What the scope does without VBUS, by the code of hantek2xx2-fw: it still appears on the bus and answers.
-  It ends the remote mode (`SYST:REM ON`) once, within 50 ms after the port is opened, so the bridge waits 100 ms.
-  The remote mode does not end when the program leaves, until a key is pressed on the scope.
+- What the scope does without VBUS: it still appears on the bus and answers.
+  With hantek2xx2-fw after v0.1.0 the remote mode (`SYST:REM ON`) works as with a computer:
+  the keys are locked, and the mode ends when the cable is pulled (seen on a 2C72, 2026-12-31).
+- hantek2xx2-fw up to v0.1.0 takes a host without VBUS for a cable that is out.
+  It ends the remote mode once, within 50 ms after the port is opened, so the bridge waits 100 ms.
+  The keys are not locked: the first one ends the remote mode.
+  By the code, that mode does not end when the program leaves or the cable is pulled, until a key is pressed.
 - The LED is a WS2812 on GPIO48, with a plain red LED on the same pin.
 - The button BOOT is GPIO0.
 - The log goes to UART0, TX on GPIO43, since the scope has the USB port.

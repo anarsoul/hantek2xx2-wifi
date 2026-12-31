@@ -51,8 +51,9 @@ static OPEN: Watch<CriticalSectionRawMutex, bool, 1> = Watch::new();
 /// How long the task may take to open the port.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long the scope has to see a change of DTR. It drops what is left of
-/// the program before then. Without VBUS it also ends the remote mode at its
-/// next look at the cable, up to 50 ms later: nothing is to be sent before.
+/// the program before then. hantek2xx2-fw up to v0.1.0 also ends the remote
+/// mode without VBUS, at its next look at the cable, up to 50 ms later:
+/// nothing is to be sent before.
 const DTR_SETTLE: Duration = Duration::from_millis(100);
 /// The time between two tries with a device that did not answer well.
 const RETRY: Duration = Duration::from_secs(1);
