@@ -65,6 +65,11 @@ Press RESET to start it again; BOOT does the same.
 Print `case/base.stl` and `case/lid.stl` as they lie, without supports.
 For a pack of 70.5 x 22.75 x 18.5 mm, the size of an 18650 in a sleeve with a bulge at its side, print `case/base-large.stl` and `case/lid-large.stl` instead.
 That one is `battery = "large"` in the file.
+
+| Open | Closed |
+| --- | --- |
+| ![The large case without its lid: the board, the pack and the connector](case/large-open.jpg) | ![The large case with its lid](case/large-closed.jpg) |
+
 RESET is under a tongue in the lid, and BOOT behind a hole for a paper clip.
 For another cell or connector, change the numbers at the top of the file and export the parts `base_print` and `lid_print` again.
 
