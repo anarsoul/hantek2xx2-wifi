@@ -29,6 +29,8 @@ The target is set in `.cargo/config.toml`.
   The firmware uses the USB port as a host, so the board does not show up on a computer while it runs:
   hold BOOT, press RESET and release BOOT to get into the bootloader.
   After flashing that way, press RESET: a reset by software stays in the bootloader (`boot:0x20 (DOWNLOAD...)`).
+- Image for an update over the air: `tools/ota.sh`; with an address it also sends it.
+  Ask the user before that too.
 - Log: UART0 at 115200 baud, TX on GPIO43, with a serial adapter of 3.3 V.
   The level is `ESP_LOG` in `.cargo/config.toml`, at build time.
 

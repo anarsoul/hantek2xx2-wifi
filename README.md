@@ -18,9 +18,32 @@ It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [em
 
 [PLAN.md](PLAN.md#led) tells what the colours of the LED mean.
 
-## Status
+## The page
 
-`http://hantek-XXXX.local/` tells whether the scope is connected, the network and its signal, and the voltage of the battery.
+`http://hantek-XXXX.local/` shows whether the scope is connected, the network and its signal, and the battery, and keeps itself up to date.
+It also has buttons:
+
+- **WiFi setup** starts the setup, as BOOT does.
+- **Turn off** puts the bridge into deep sleep.
+  It cannot be woken over the network: press RESET or BOOT.
+- **Update from a file** takes a new firmware, see below.
+- **Token** sets a secret that the buttons, the updates and a change of the token then ask for.
+  Without one everybody on the network can use them.
+  A token that was forgotten goes only with the partition `nvs`, together with the saved network: `espflash erase-parts --partition-table partitions.csv nvs`.
+
+`http://hantek-XXXX.local/api/status` gives the same status in JSON.
+
+## Update
+
+`tools/ota.sh` builds the image `target/hantek2xx2-wifi.bin` for the page.
+`TOKEN=... tools/ota.sh hantek-XXXX.local` sends it as well; `TOKEN` is not needed without a token.
+
+No program may use the scope meanwhile, and the battery needs 3.6 V.
+If the new firmware does not get into the network in three starts, the one before comes back.
+
+A board with a firmware from before the updates has to be flashed over USB once, since the flash is divided differently.
+
+## Battery
 Below 3.4 V the WiFi goes off and the LED flashes purple every two seconds; it comes back at 3.6 V.
 
 On the battery the bridge goes into deep sleep after a minute without a scope, and the LED is dark.

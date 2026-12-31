@@ -20,12 +20,15 @@ The library:
 | `src/descriptor.rs` | Reads USB string descriptors; the manufacturer string by which the scope is known. |
 | `src/dhcp.rs` | The DHCP server of the setup: a packet in, a reply out. |
 | `src/dns.rs` | DNS answers for the setup and for mDNS. |
-| `src/http.rs` | The head of an HTTP request, and the fields of a form. |
+| `src/http.rs` | The head of an HTTP request, whether it comes from a page of the bridge, and the fields of a form. |
+| `src/image.rs` | What an image of the firmware looks like, and the hash at its end. |
 | `src/idle.rs` | When there was nothing to do for long enough to sleep. |
 | `src/mss.rs` | Shortens the TCP segments, in the frame that opens a connection. |
 | `src/network.rs` | The WiFi network, its bytes in the flash, and the list of those found. |
-| `src/page.rs` | The pages of the setup, and the status page. |
+| `src/page.rs` | The pages of the setup, the page of the bridge from `src/page/`, and the status in JSON. |
 | `src/status.rs` | The states that the LED tells, and their colours over time. |
+| `src/token.rs` | The token: what can be one, and whether a request has it. |
+| `src/trial.rs` | Whether a new firmware goes on or the one before comes back. |
 
 The program:
 
@@ -34,10 +37,11 @@ The program:
 | `src/main.rs` | The start, and the tasks of each mode. |
 | `src/mode.rs` | Bridge, setup, low battery or sleep, the flag in the RTC memory, and the button. |
 | `src/led.rs` | The WS2812, through the RMT. |
-| `src/store.rs` | The saved network, in the partition `nvs`. |
+| `src/store.rs` | The saved network, the token and the trial, in the partition `nvs`. |
+| `src/ota.rs` | Updates over the air, and the way back. |
 | `src/power.rs` | Measures the battery and has the board restart when it is low, or to sleep. |
 | `src/sleep.rs` | The deep sleep. |
-| `src/web.rs` | HTTP for both modes, and the status page. |
+| `src/web.rs` | HTTP for both modes, and the requests of the page of the bridge. |
 | `src/usb.rs` | The USB host: finds the scope and carries its bytes. |
 | `src/net.rs` | The radio as the network stack sees it, with `mss.rs` in between. |
 | `src/wifi.rs` | The station and the network stack. |
@@ -47,7 +51,7 @@ The program:
 
 ## Start
 
-`main` takes the mode with `mode::take`, which clears the flag, and loads the network from the flash.
+`main` takes the mode with `mode::take`, which clears the flag, counts the start of a new firmware with `ota::start`, and loads the network from the flash.
 For `Mode::Sleep` it goes to sleep before anything else is started.
 With a low battery the mode is `Mode::Low`, and otherwise, without a network, the setup.
 `led::run`, `mode::button` and `power::run` run in all modes.
@@ -105,7 +109,8 @@ A press changes to the other mode, so BOOT also leaves the setup.
 
 ## Settings
 
-The network is one item of a `sequential-storage` map over the whole partition `nvs`; an interrupted save leaves the old one.
+The network, the token and the trial of a new firmware are the items of a `sequential-storage` map over the whole partition `nvs`;
+an interrupted save leaves the old one.
 The format has a version in its first byte, see `Network::to_bytes`.
 The partition is not in the format of ESP-IDF.
 What another firmware left there is taken for no network, and is erased only when a save fails because of it.
@@ -131,6 +136,39 @@ What another firmware left there is taken for no network, and is erased only whe
 - Without a scope a connection is closed at once, and an open one ends when the scope goes.
 - A program that closed its side gets replies until there were none for 500 ms.
 - A program that vanished is noticed after about 20 s by the keepalive.
+
+## The page of the bridge
+
+`src/page/bridge.html` and `style.css` are put into the firmware as they are; `page::BRIDGE` joins them.
+The page asks for `/api/status` and knows nothing else about the bridge.
+The pages of the setup share the style but work without scripts, since what phones open by themselves may not run any.
+
+| Request | What it does |
+| --- | --- |
+| `GET /` | The page. |
+| `GET /api/status` | The status in JSON. |
+| `POST /api/sleep` | Deep sleep. |
+| `POST /api/setup` | The setup. |
+| `POST /api/token` | Sets the token, the field `token` of a form; empty for none. |
+| `POST /api/update` | Takes an image of the firmware as its body, and gives its version. |
+
+- `Bridge::admit` stands before every `POST`: `Host` and `Origin` have to be the bridge, and `Authorization: Bearer` the token if there is one.
+  A request without these two headers is not from a browser, and is let through.
+- The board restarts only after the reply went out and the connection is closed.
+- After a refusal the rest of the body is read and dropped: otherwise the connection is reset, and the browser does not show the reason.
+
+## Updates
+
+`partitions.csv` has two slots, and `otadata` tells the bootloader which one starts.
+Flashing over USB writes the first slot and erases `otadata`.
+
+`ota::install` holds `tcp::TURN`, so that no program gets the scope, and the lock of the store.
+It writes a sector at a time and reads it back.
+The first sector is checked before anything is erased: the chip, the name of the project and that there is a hash.
+Only with the right hash at the end it saves the trial and then selects the slot, in this order:
+if the power goes in between, the old firmware starts, sees that the slot on trial is not its own, and ends the trial.
+
+The trial does not use the states of images in `otadata`: what a bootloader does with them depends on how it was built.
 
 ## Battery
 

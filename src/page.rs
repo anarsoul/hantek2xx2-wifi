@@ -1,16 +1,29 @@
-//! The pages of the setup, and the status page.
+//! The pages of the setup, the page of the bridge and the status for it.
 
 use core::fmt::{Display, Formatter, Result, Write};
 
 use crate::battery::Power;
 use crate::network::{Invalid, List};
 
-const HEAD: &str = "<!DOCTYPE html><html lang=en><meta charset=utf-8>\
-<meta name=viewport content='width=device-width,initial-scale=1'><title>Hantek WiFi</title>\
-<style>body{font:16px sans-serif;max-width:26em;margin:1em auto;padding:0 1em}\
-label{display:block;padding:.5em 0}small{color:#666}\
-input[type=text],input[type=password],button{font:inherit;width:100%;padding:.6em;\
-box-sizing:border-box}button{margin-top:1em}.bad{color:#b00}</style><h1>Hantek WiFi</h1>";
+/// The page of the bridge. It asks for `json` by itself.
+pub const BRIDGE: &str = concat!(
+    "<!DOCTYPE html><html lang=en><meta charset=utf-8>\
+     <meta name=viewport content='width=device-width,initial-scale=1'><title>Hantek WiFi</title>\
+     <style>",
+    include_str!("page/style.css"),
+    "</style>",
+    include_str!("page/bridge.html")
+);
+
+/// The start of the pages of the setup. They work without scripts: what
+/// phones open by themselves may not run any.
+const HEAD: &str = concat!(
+    "<!DOCTYPE html><html lang=en><meta charset=utf-8>\
+     <meta name=viewport content='width=device-width,initial-scale=1'><title>Hantek WiFi</title>\
+     <style>",
+    include_str!("page/style.css"),
+    "</style><main><header><h1>Hantek WiFi</h1></header><section>"
+);
 
 /// Text in HTML, also inside quotes.
 struct Text<'a>(&'a str);
@@ -41,13 +54,13 @@ pub fn form(to: &mut impl Write, host: &str, networks: &List, wrong: Option<Inva
         }
         None => {}
     }
-    to.write_str("<form method=post action=/save>")?;
+    to.write_str("<h2>Choose a network</h2><form method=post action=/save>")?;
     for found in networks.iter() {
         let ssid = Text(&found.ssid);
         let open = if found.open { ", open" } else { "" };
         write!(
             to,
-            "<label><input type=radio name=found value=\"{ssid}\"> {ssid} \
+            "<label class=net><input type=radio name=found value=\"{ssid}\"><span>{ssid}</span>\
              <small>{} dBm{open}</small></label>",
             found.signal
         )?;
@@ -56,7 +69,7 @@ pub fn form(to: &mut impl Write, host: &str, networks: &List, wrong: Option<Inva
         to,
         "<label>Another network<input type=text name=ssid maxlength=32 autocapitalize=none></label>\
          <label>Password<input type=password name=password maxlength=64></label>\
-         <button>Save</button></form><p><a href=/scan>Search again</a>\
+         <button>Save and connect</button></form><p><a href=/scan>Search again</a></section>\
          <p>The scope will be at <b>{}.local</b>, port 5025.",
         Text(host)
     )
@@ -80,8 +93,13 @@ pub fn failed(to: &mut impl Write) -> Result {
     write!(to, "{HEAD}<p class=bad>The network could not be saved.")
 }
 
-/// What the status page tells.
+/// What the status tells.
 pub struct Report<'a> {
+    pub version: &'a str,
+    /// The slot in the flash that it runs from.
+    pub slot: Option<u8>,
+    /// In seconds.
+    pub uptime: u64,
     pub host: &'a str,
     pub ssid: &'a str,
     pub address: [u8; 4],
@@ -91,55 +109,71 @@ pub struct Report<'a> {
     pub scope: Option<&'a str>,
     /// A program is connected.
     pub busy: bool,
+    /// A new firmware is being written.
+    pub updating: bool,
     pub power: Power,
     /// The voltage at the battery input in mV.
     pub input: u16,
+    /// A token is set.
+    pub token: bool,
 }
 
-/// The status page. It loads itself again every five seconds.
-pub fn status(to: &mut impl Write, report: &Report) -> Result {
-    write!(to, "{HEAD}<meta http-equiv=refresh content=5><p>USB: ")?;
-    match report.scope {
-        Some(name) => write!(to, "<b>{}</b> connected", Text(name))?,
-        None => to.write_str("<b class=bad>no scope</b>")?,
-    }
-    let [a, b, c, d] = report.address;
-    write!(
-        to,
-        "<p>Network: <b>{}</b>, {a}.{b}.{c}.{d}<p>Signal: ",
-        Text(report.ssid)
-    )?;
-    match report.signal {
-        Some(dbm) => write!(to, "<b>{dbm} dBm</b>, {}", quality(dbm))?,
-        None => to.write_str("not known")?,
-    }
-    to.write_str("<p>Battery: ")?;
-    match report.power {
-        Power::Unknown => to.write_str("not measured")?,
-        Power::Usb => to.write_str("<b>powered from USB</b>, the battery is not measured")?,
-        Power::Battery(mv) => {
-            let volts = (mv + 5) / 10;
-            write!(to, "<b>{}.{:02} V</b>", volts / 100, volts % 100)?;
-            if let Some(percent) = report.power.percent() {
-                write!(to, ", about {percent} %")?;
+/// Text in a string of JSON.
+struct Json<'a>(&'a str);
+
+impl Display for Json<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_char('"')?;
+        for c in self.0.chars() {
+            match c {
+                '"' | '\\' => write!(f, "\\{c}")?,
+                c if c < ' ' => write!(f, "\\u{:04x}", c as u32)?,
+                c => f.write_char(c)?,
             }
         }
+        f.write_char('"')
     }
-    write!(to, " <small>({} mV at GPIO3)</small>", report.input)?;
-    let busy = if report.busy {
-        "a program is connected"
-    } else {
-        "free"
-    };
-    write!(to, "<p>{}.local, port 5025: {busy}", Text(report.host))
 }
 
-fn quality(dbm: i8) -> &'static str {
-    match dbm {
-        -60.. => "good",
-        -72..-60 => "fair",
-        _ => "weak",
+/// What may not be there, in JSON.
+struct Maybe<T>(Option<T>);
+
+impl<T: Display> Display for Maybe<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match &self.0 {
+            Some(value) => value.fmt(f),
+            None => f.write_str("null"),
+        }
     }
+}
+
+/// The status in JSON, for the page and for programs.
+pub fn json(to: &mut impl Write, report: &Report) -> Result {
+    let [a, b, c, d] = report.address;
+    let (power, battery) = match report.power {
+        Power::Unknown => ("unknown", None),
+        Power::Usb => ("usb", None),
+        Power::Battery(mv) => ("battery", Some(mv)),
+    };
+    write!(
+        to,
+        "{{\"version\":{},\"slot\":{},\"uptime\":{},\"host\":{},\"ssid\":{},\"address\":\"{a}.{b}.{c}.{d}\",\
+         \"signal\":{},\"scope\":{},\"busy\":{},\"updating\":{},\"power\":\"{power}\",\
+         \"battery_mv\":{},\"battery_percent\":{},\"input_mv\":{},\"token\":{}}}",
+        Json(report.version),
+        Maybe(report.slot),
+        report.uptime,
+        Json(report.host),
+        Json(report.ssid),
+        Maybe(report.signal),
+        Maybe(report.scope.map(Json)),
+        report.busy,
+        report.updating,
+        Maybe(battery),
+        Maybe(report.power.percent()),
+        report.input,
+        report.token,
+    )
 }
 
 #[cfg(test)]
@@ -172,41 +206,51 @@ mod tests {
 
     fn report(scope: Option<&str>, signal: Option<i8>, power: Power) -> String {
         let report = Report {
+            version: "0.1.0+abc",
+            slot: Some(1),
+            uptime: 61,
             host: "hantek-1234",
-            ssid: "a<b",
+            ssid: "a\"\\\n<b",
             address: [10, 0, 0, 7],
             signal,
             scope,
             busy: false,
+            updating: false,
             power,
             input: 1700,
+            token: true,
         };
-        let mut page = String::new();
-        status(&mut page, &report).unwrap();
-        page
+        let mut text = String::new();
+        json(&mut text, &report).unwrap();
+        text
     }
 
     #[test]
     fn tells_the_status() {
-        let page = report(Some("Hantek 2C72"), Some(-65), Power::Battery(3678));
-        for text in [
-            "<b>Hantek 2C72</b> connected",
-            "<b>a&lt;b</b>, 10.0.0.7",
-            "<b>-65 dBm</b>, fair",
-            "<b>3.68 V</b>, about 17 %",
-            "(1700 mV at GPIO3)",
-            "port 5025: free",
-        ] {
-            assert!(page.contains(text), "{text}: {page}");
-        }
+        assert_eq!(
+            report(Some("Hantek 2C72"), Some(-65), Power::Battery(3678)),
+            r#"{"version":"0.1.0+abc","slot":1,"uptime":61,"host":"hantek-1234","ssid":"a\"\\\u000a<b","#
+                .to_owned()
+                + r#""address":"10.0.0.7","signal":-65,"scope":"Hantek 2C72","busy":false,"#
+                + r#""updating":false,"power":"battery","battery_mv":3678,"battery_percent":17,"#
+                + r#""input_mv":1700,"token":true}"#
+        );
     }
 
     #[test]
     fn tells_what_is_not_there() {
-        let page = report(None, None, Power::Usb);
-        for text in ["no scope", "Signal: not known", "powered from USB"] {
-            assert!(page.contains(text), "{text}");
+        let text = report(None, None, Power::Usb);
+        for part in [
+            r#""signal":null"#,
+            r#""scope":null"#,
+            r#""power":"usb","battery_mv":null,"battery_percent":null"#,
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
         }
-        assert!(report(None, None, Power::Battery(3405)).contains("3.41 V"));
+    }
+
+    #[test]
+    fn loads_nothing_from_elsewhere() {
+        assert!(!BRIDGE.contains("src=") && !BRIDGE.contains("://"));
     }
 }

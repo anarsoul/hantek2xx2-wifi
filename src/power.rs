@@ -11,7 +11,7 @@ use esp_hal::analog::adc::{Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation};
 use esp_hal::peripherals::{ADC1, GPIO3};
 
 use crate::mode::{self, Mode};
-use crate::{setup, usb};
+use crate::{ota, setup, usb};
 
 const PERIOD: Duration = Duration::from_secs(1);
 /// How long nobody has to need the board before it sleeps.
@@ -74,7 +74,7 @@ impl Battery {
 /// Whether nobody needs the board now.
 fn unused(mode: Mode) -> bool {
     match mode {
-        Mode::Bridge => usb::SCOPE.try_get() != Some(true),
+        Mode::Bridge => usb::SCOPE.try_get() != Some(true) && !ota::busy(),
         // A client sends something every now and then. With a network from
         // before, the setup goes back to the bridge by itself, and sooner.
         Mode::Setup => setup::silent() >= 2,

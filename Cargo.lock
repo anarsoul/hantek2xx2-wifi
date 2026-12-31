@@ -1317,6 +1317,7 @@ dependencies = [
  "heapless",
  "log",
  "sequential-storage",
+ "sha2",
  "static_cell",
 ]
 

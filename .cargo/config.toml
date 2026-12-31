@@ -2,7 +2,9 @@
 target = "xtensa-esp32s3-none-elf"
 
 [target.xtensa-esp32s3-none-elf]
-runner = "espflash flash --chip esp32s3"
+# `otadata` is erased so that the image that was just flashed starts, also
+# after an update over the air into the other slot.
+runner = "espflash flash --chip esp32s3 --partition-table partitions.csv --erase-parts otadata"
 rustflags = [
   "-C", "link-arg=-Wl,-Tlinkall.x",
   "-C", "link-arg=-nostartfiles",

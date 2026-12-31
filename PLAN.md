@@ -53,6 +53,20 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   Connecting a scope or a charger does not.
 - With USB power it stays on, and so it does on a board without the divider at GPIO3, where the battery cannot be told.
 
+### Page and updates
+
+- `/` shows the status and asks for it again every 2 s, without loading the page anew.
+  An open page does not keep the board from its sleep: a forgotten tab would empty the battery.
+- Its buttons turn the board off, start the setup, update the firmware and set a token.
+- With a token all of these need it, also to change or remove the token; without one everybody may.
+  The setup by BOOT does not ask for it, and cannot change it.
+- A `POST` from a page of another site is refused.
+- An update goes into the slot that does not run, and is selected only when its hash is right.
+  It is refused below 3.6 V and while a program uses the scope; meanwhile programs wait and the board does not sleep.
+- A new firmware is on trial until it gets an address in the network, or answers a request in the setup.
+  At the fourth start without that the one before comes back.
+  The count is in the flash, so that it outlasts RESET and a loss of power.
+
 ### LED
 
 | LED | Meaning |
@@ -107,7 +121,21 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   The board, the cell and the connector fit into it.
   Not tried: how warm it gets inside, and the WiFi with the case closed.
 
+- [ ] Stage 9: the page with buttons, the token and updates over the air.
+  In Chromium, against a made-up bridge: the status, the token right, wrong and missing, an update, and a bridge that goes and comes back.
+  On a board, on USB power and without a scope: the saved network outlasted the change to `partitions.csv`, and the page and the status work.
+  An image of 686 KB arrived in 8 s to 9 s, and the board was back in the network about 7 s later.
+  Two updates in a row went into slot 1 and back into slot 0.
+  An image with one wrong bit was refused at its end, random bytes at once, and the firmware stayed.
+  The status was answered in less than 0.1 s while the flash was written.
+  Requests with the `Origin` or the `Host` of another site were refused.
+  The buttons for the sleep and the setup work.
+  Not tried on a board: a token, and the way back from a firmware that does not work.
+
 ## To find out on a board
+
+- An update from the battery.
+- That a firmware that does not work is taken back after three starts.
 
 - Whether the scope is found again after the cable is pulled and put back, and after the scope is turned off and on.
 - How much of the processor the USB driver takes while the scope has nothing to send: it asks again at once after each NAK.
@@ -155,6 +183,9 @@ With the WiFi off the processor still runs, so the cell goes on being used, only
 ## Limits
 
 - The TCP port has no password: everybody on the network can control the scope.
+- HTTP is not encrypted, so the token can be read by who can listen in the network.
+  Without a token everybody in the network can put another firmware on the board, and that can read the password of the WiFi.
+- Images are not signed: the hash only tells that one is whole.
 - The access point of the setup is open, so the password of the WiFi goes through the air unencrypted during the setup.
   A fixed WPA2 password would close that.
 - A network with WPA3 alone is not supported by the settings of esp-radio that are used.

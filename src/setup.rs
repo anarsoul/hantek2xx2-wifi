@@ -26,9 +26,9 @@ use esp_radio::wifi::{
 };
 
 use crate::mode::{self, Mode};
-use crate::store::Store;
-use crate::web;
+use crate::store::Shared;
 use crate::wifi::{self, Name};
+use crate::{ota, web};
 
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
 /// Browsers open several connections at once.
@@ -43,7 +43,6 @@ static NETWORKS: Mutex<CriticalSectionRawMutex, List> = Mutex::new(List::new());
 static SCAN: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static SCANNED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static SAVED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
-pub type Shared = Mutex<CriticalSectionRawMutex, Store>;
 
 /// When a client was last heard, in seconds since the start.
 static HEARD: AtomicU32 = AtomicU32::new(0);
@@ -156,7 +155,7 @@ async fn save(form: &[u8], store: &Shared, host: &str) -> Reply {
     };
     match network {
         Ok(network) => {
-            if store.lock().await.save(&network).await {
+            if store.lock().await.save_network(&network).await {
                 log::info!("setup: saved {:?}", network.ssid);
                 let _ = page::saved(&mut text, host, &network.ssid);
                 Reply::Saved(text)
@@ -219,7 +218,8 @@ async fn give_pages(stack: Stack<'static>, store: &'static Shared, host: Name) {
                 Reply::Redirect => ("302 Found\r\nLocation: http://192.168.4.1/", ""),
                 Reply::Refused => (web::REFUSED, ""),
             };
-            let _ = web::send(&mut socket, status, text).await;
+            let _ = web::send(&mut socket, status, web::HTML, text).await;
+            ota::confirm(store).await;
             if let Reply::Saved(_) = reply {
                 SAVED.signal(());
             }

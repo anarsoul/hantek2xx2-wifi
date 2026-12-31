@@ -20,11 +20,12 @@ use esp_radio::wifi::{
 use static_cell::StaticCell;
 
 use crate::net::Radio;
-use crate::{led, tcp};
+use crate::store::Shared;
+use crate::{led, ota, tcp};
 
-/// Two programs, two of HTTP, mDNS, DHCP and one to spare; for the setup
+/// Two programs, three of HTTP, mDNS, DHCP and one to spare; for the setup
 /// three of HTTP, DHCP and DNS.
-pub const SOCKETS: usize = 7;
+pub const SOCKETS: usize = 8;
 /// The time between two tries to connect.
 const RETRY: Duration = Duration::from_secs(3);
 /// Between the connection and DHCP. The driver says that it is connected
@@ -262,13 +263,14 @@ pub async fn connect(
 
 /// Tells when the bridge gets an address and when it loses it.
 #[embassy_executor::task]
-pub async fn address(stack: Stack<'static>) {
+pub async fn address(stack: Stack<'static>, store: &'static Shared) {
     loop {
         stack.wait_config_up().await;
         if let Some(config) = stack.config_v4() {
             log::info!("wifi: address {}", config.address);
         }
         led::wifi(Wifi::Connected);
+        ota::confirm(store).await;
         stack.wait_config_down().await;
         log::warn!("wifi: no address");
         led::wifi(Wifi::Connecting);

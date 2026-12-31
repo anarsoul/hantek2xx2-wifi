@@ -31,8 +31,8 @@ const CLOSE: Duration = Duration::from_secs(2);
 
 /// Whether a program has the scope.
 pub static CLIENT: Watch<CriticalSectionRawMutex, bool, 1> = Watch::new();
-/// The scope is for one program at a time.
-static TURN: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
+/// The scope is for one program at a time. An update takes the turn too.
+pub static TURN: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
 /// When bytes last went through, in ms since the start.
 static LAST: AtomicU32 = AtomicU32::new(0);
 

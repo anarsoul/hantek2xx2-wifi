@@ -1,0 +1,9 @@
+# Two slots for the firmware, so that an update over the air leaves the one
+# that runs alone, and `otadata`, which says which of them starts.
+# `nvs` is where the table of espflash had it: the saved network stays.
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+otadata,  data, ota,     0x10000,  0x2000
+ota_0,    app,  ota_0,   0x20000,  0x1f0000
+ota_1,    app,  ota_1,   0x210000, 0x1f0000

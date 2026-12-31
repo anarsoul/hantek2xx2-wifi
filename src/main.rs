@@ -11,6 +11,7 @@ mod led;
 mod mdns;
 mod mode;
 mod net;
+mod ota;
 mod power;
 mod setup;
 mod sleep;
@@ -33,7 +34,18 @@ use crate::mode::Mode;
 use crate::power::Battery;
 use crate::store::Store;
 
-esp_bootloader_esp_idf::esp_app_desc!();
+// As the macro has it by default, but for the version.
+esp_bootloader_esp_idf::esp_app_desc!(
+    ota::VERSION,
+    env!("CARGO_PKG_NAME"),
+    esp_bootloader_esp_idf::BUILD_TIME,
+    esp_bootloader_esp_idf::BUILD_DATE,
+    esp_bootloader_esp_idf::ESP_IDF_COMPATIBLE_VERSION,
+    esp_bootloader_esp_idf::MMU_PAGE_SIZE,
+    0,
+    u16::MAX,
+    esp_bootloader_esp_idf::SECURE_VERSION
+);
 
 /// Bytes of the memory that the bootloader used, free after the start.
 const RECLAIMED: usize = 64 * 1024;
@@ -71,10 +83,13 @@ async fn main(spawner: Spawner) {
         .await
     }
 
-    static STORE: StaticCell<setup::Shared> = StaticCell::new();
+    static STORE: StaticCell<store::Shared> = StaticCell::new();
     let flash = Flash::new(peripherals.FLASH, Default::default()).expect("the flash");
     let mut store = Store::new(flash);
-    let network = store.load().await;
+    ota::start(&mut store).await;
+    let network = store.network().await;
+    let token = store.token().await;
+    let store = STORE.init(Mutex::new(store));
     let mut battery = Battery::new(peripherals.ADC1, peripherals.GPIO3);
     let power = battery.read();
     let mode = match asked {
@@ -87,7 +102,7 @@ async fn main(spawner: Spawner) {
     log::info!(
         "{} {}, {host}, {mode:?}, {power:?}",
         env!("CARGO_PKG_NAME"),
-        env!("CARGO_PKG_VERSION")
+        ota::VERSION
     );
 
     let led = led::run(
@@ -110,14 +125,11 @@ async fn main(spawner: Spawner) {
             let (controller, stack, runner) = station.expect("the radio");
             spawner.spawn(wifi::run_stack(runner).unwrap());
             spawner.spawn(wifi::connect(controller, stack, network.clone(), host.clone()).unwrap());
-            spawner.spawn(wifi::address(stack).unwrap());
-            web::start(spawner, stack, &host, &network.ssid);
+            spawner.spawn(wifi::address(stack, store).unwrap());
+            web::start(spawner, stack, &host, &network.ssid, store, token);
             spawner.spawn(mdns::run(stack, host).unwrap());
             tcp::start(spawner, stack);
         }
-        (_, network) => {
-            let store = STORE.init(Mutex::new(store));
-            setup::run(spawner, peripherals.WIFI, store, host, network.is_some()).await
-        }
+        (_, network) => setup::run(spawner, peripherals.WIFI, store, host, network.is_some()).await,
     }
 }

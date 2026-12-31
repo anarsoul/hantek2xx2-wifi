@@ -1,0 +1,245 @@
+<style>
+dl{display:grid;grid-template-columns:auto 1fr;gap:.55rem 1.25rem;margin:0}
+dt{color:var(--dim)}
+dd{margin:0;text-align:right;overflow-wrap:anywhere}
+dd small{display:block}
+#link{font-size:.875rem;white-space:nowrap}
+#link::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.4em;border-radius:50%;background:currentColor}
+.row{display:flex;flex-wrap:wrap;gap:.6rem}
+.row button{flex:1}
+progress{width:100%;accent-color:var(--main)}
+summary{cursor:pointer;font-weight:600}
+dialog{width:calc(100% - 2rem);max-width:26rem;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px}
+dialog::backdrop{background:#0008}
+footer{text-align:center}
+.stale dl{opacity:.45}
+</style>
+<main id=page>
+<header><h1>Hantek WiFi</h1><span id=link class=dim role=status>Connecting</span></header>
+<section>
+<dl>
+<dt>Scope<dd id=scope>…
+<dt>Port 5025<dd id=port>…
+<dt>Network<dd id=net>…
+<dt>Signal<dd id=signal>…
+<dt>Power<dd id=power>…
+</dl>
+</section>
+<p id=note role=alert class=bad hidden></p>
+<section>
+<div class=row>
+<button id=setup class=plain>WiFi setup</button>
+<button id=sleep class=danger>Turn off</button>
+</div>
+</section>
+<section>
+<h2>Firmware</h2>
+<p class=dim>Installed: <span id=version>…</span></p>
+<input type=file id=file accept=.bin hidden>
+<div class=row><button id=choose class=plain>Update from a file</button></div>
+<div id=upload hidden><p id=step role=status></p><progress id=bar max=1 value=0></progress></div>
+</section>
+<section>
+<details><summary>Token</summary>
+<p class=dim id=tokenis></p>
+<form id=tokenform>
+<label>New token<input type=password id=token autocomplete=new-password maxlength=32></label>
+<p class=dim>8 to 32 letters, digits or signs, without spaces. Leave it empty for no token.</p>
+<button class=plain>Save the token</button>
+</form></details>
+</section>
+<footer class=dim id=foot></footer>
+<dialog id=ask><form method=dialog>
+<h2 id=asktitle></h2><p id=asktext></p>
+<label id=askfor hidden>Token<input type=password id=asktoken autocomplete=off maxlength=32></label>
+<div class=row><button value=no formnovalidate class=plain>Cancel</button><button value=yes id=askyes></button></div>
+</form></dialog>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+let state = null, expected = "", uploading = false, missed = 0;
+
+function put(id, text, kind, more) {
+  const to = $(id);
+  to.className = kind || "";
+  to.textContent = text;
+  if (more) to.append(Object.assign(document.createElement("small"), { textContent: more }));
+}
+function note(text, kind = "bad") {
+  put("note", text, kind);
+  $("note").hidden = !text;
+}
+function time(s) {
+  const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d ? `${d} d ${h % 24} h` : h ? `${h} h ${m % 60} min` : m ? `${m} min` : `${s} s`;
+}
+function show(s) {
+  s.scope === null ? put("scope", "Not connected", "warn") : put("scope", s.scope || "Connected", "good");
+  put("port", s.updating ? "Closed for the update" : s.busy ? "In use" : s.scope === null ? "Waits for the scope" : "Free", "", s.host + ".local");
+  put("net", s.ssid, "", s.address);
+  if (s.signal === null) put("signal", "Not known");
+  else {
+    const [word, kind] = s.signal >= -60 ? ["Good", "good"] : s.signal >= -72 ? ["Fair", "warn"] : ["Weak", "bad"];
+    put("signal", word, kind, s.signal + " dBm");
+  }
+  if (s.power === "usb") put("power", "USB");
+  else if (s.power === "battery")
+    put("power", `Battery, about ${s.battery_percent} %`, s.battery_mv < 3500 ? "bad" : s.battery_mv < 3600 ? "warn" : "", (s.battery_mv / 1000).toFixed(2) + " V");
+  else put("power", "Not measured");
+  $("version").textContent = s.version;
+  $("tokenis").textContent = s.token ? "A token is set. The buttons, updates and a new token ask for it." : "No token is set: everybody on the network can use the buttons and update the firmware.";
+  $("foot").textContent = "Running for " + time(s.uptime);
+}
+function buttons() {
+  const off = !state || missed > 1 || uploading || !!expected || state.updating;
+  for (const b of [$("setup"), $("sleep"), $("choose"), $("tokenform").querySelector("button")]) b.disabled = off;
+}
+async function load() {
+  const reply = await fetch("/api/status", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+  if (!reply.ok) throw new Error(reply.status);
+  return reply.json();
+}
+async function refresh() {
+  try {
+    const next = await load();
+    // It is back after it was told to go.
+    if (expected && missed) { expected = ""; note(""); }
+    state = next;
+    missed = 0;
+    show(state);
+  } catch { missed++; }
+  // One miss is nothing: the link stalls now and then.
+  const gone = missed > 1;
+  $("page").classList.toggle("stale", gone);
+  if (gone) put("link", expected || "No answer", expected ? "dim" : "bad");
+  else if (state) put("link", "Connected", "good");
+  buttons();
+}
+async function run() {
+  for (;;) {
+    if (!document.hidden && !uploading) await refresh();
+    await wait(2000);
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !uploading) refresh(); });
+
+// Resolves to the token, empty if none is needed, or to null.
+function ask(title, text, yes) {
+  const box = $("ask");
+  $("asktitle").textContent = title;
+  $("asktext").textContent = text;
+  $("askyes").textContent = yes;
+  $("askfor").hidden = !state.token;
+  $("asktoken").required = state.token;
+  $("asktoken").value = sessionStorage.token || "";
+  box.returnValue = "no";
+  box.showModal();
+  return new Promise(done => box.addEventListener("close", () => {
+    if (box.returnValue !== "yes") return done(null);
+    done(state.token ? $("asktoken").value : "");
+  }, { once: true }));
+}
+const auth = token => token ? { Authorization: "Bearer " + token } : {};
+function remember(token, status) {
+  if (status === 401) delete sessionStorage.token;
+  else if (token) sessionStorage.token = token;
+}
+async function post(path, token, body) {
+  note("");
+  try {
+    const reply = await fetch(path, { method: "POST", headers: auth(token), body, signal: AbortSignal.timeout(10000) });
+    remember(token, reply.status);
+    if (reply.ok) return true;
+    note(await reply.text() || "The bridge refused.");
+  } catch { note("The bridge did not answer."); }
+  return false;
+}
+
+$("sleep").onclick = async () => {
+  const token = await ask("Turn the bridge off?", "It goes into deep sleep. It cannot be woken over the network: press RESET or BOOT on the board.", "Turn off");
+  if (token === null || !await post("/api/sleep", token)) return;
+  expected = "Off";
+  note("The bridge is off. Press RESET or BOOT on the board to start it.", "dim");
+  buttons();
+};
+$("setup").onclick = async () => {
+  const name = state.host[0].toUpperCase() + state.host.slice(1, 6) + state.host.slice(6).toUpperCase();
+  const token = await ask("Start the WiFi setup?", `The bridge leaves this network and opens its own, ${name}. Without a visitor it comes back after 5 minutes.`, "Start the setup");
+  if (token === null || !await post("/api/setup", token)) return;
+  expected = "In the setup";
+  note(`Connect to the network ${name} and open 192.168.4.1. This page goes on when the bridge is back.`, "dim");
+  buttons();
+};
+$("tokenform").onsubmit = async event => {
+  event.preventDefault();
+  const next = $("token").value;
+  if (next && !/^[!-~]{8,32}$/.test(next)) return note("A token has 8 to 32 letters, digits or signs, without spaces.");
+  if (!next && !state.token) return note("No token is set.");
+  let token = "";
+  if (state.token) token = await ask(next ? "Change the token?" : "Remove the token?", "This needs the token that is set now.", next ? "Change" : "Remove");
+  if (token === null || !await post("/api/token", token, new URLSearchParams({ token: next }))) return;
+  delete sessionStorage.token;
+  if (next) sessionStorage.token = next;
+  $("token").value = "";
+  note(next ? "The token is saved." : "The token is removed.", "good");
+  refresh();
+};
+
+$("choose").onclick = () => { $("file").value = ""; $("file").click(); };
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  const token = await ask("Update the firmware?", `${file.name}, ${Math.round(file.size / 1024)} KB. Port 5025 is closed meanwhile, and the bridge restarts at the end.`, "Update");
+  if (token === null) return;
+  note("");
+  uploading = true;
+  buttons();
+  $("upload").hidden = false;
+  try { await update(file, token); } catch (e) { note(e.message); }
+  $("upload").hidden = true;
+  uploading = false;
+  refresh();
+};
+function send(file, token) {
+  return new Promise((done, failed) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/update");
+    if (token) request.setRequestHeader("Authorization", "Bearer " + token);
+    request.upload.onprogress = e => {
+      $("bar").value = e.loaded / e.total;
+      $("step").textContent = e.loaded < e.total ? `Sending, ${Math.floor(100 * e.loaded / e.total)} %` : "Checking";
+    };
+    request.onload = () => {
+      remember(token, request.status);
+      request.status === 200 ? done(request.responseText) : failed(new Error(request.responseText || "The bridge refused the update."));
+    };
+    request.onerror = request.ontimeout = () => failed(new Error("The connection was lost. The firmware from before stays."));
+    request.timeout = 300000;
+    request.send(file);
+  });
+}
+async function update(file, token) {
+  $("step").textContent = "Sending";
+  $("bar").value = 0;
+  const version = await send(file, token);
+  $("step").textContent = "Restarting";
+  $("bar").removeAttribute("value");
+  const before = state.uptime;
+  await wait(4000);
+  for (let i = 0; i < 30; i++) {
+    try {
+      state = await load();
+      // Otherwise it did not restart yet.
+      if (state.uptime < before || state.uptime < 60) {
+        if (state.version === version) note("Updated to " + version + ".", "good");
+        else note(`The bridge came back with ${state.version} instead of ${version}.`);
+        return;
+      }
+    } catch { }
+    await wait(2000);
+  }
+  throw new Error("The bridge did not come back. After three starts without the network it returns to the firmware from before.");
+}
+run();
+</script>
