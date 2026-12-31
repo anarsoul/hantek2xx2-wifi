@@ -31,7 +31,6 @@ You need an ESP32-S3 SuperMini, a USB cable from it to the scope, and either a 5
 ## Install
 
 Open the [web installer](https://anarsoul.github.io/hantek2xx2-wifi/) in Chrome or Edge on a desktop computer and follow its steps.
-It is there from the first release that is not a pre-release.
 Nothing else may supply the pad `5V` of the board while it is connected to a computer.
 
 Without the web installer, download `hantek2xx2-wifi-vX.Y.Z-full.bin` from the [releases](https://github.com/anarsoul/hantek2xx2-wifi/releases).
