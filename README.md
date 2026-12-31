@@ -49,7 +49,22 @@ This erases the saved network; the web installer keeps it, unless you tell it to
 3. Choose the network, type its password and save.
 4. The bridge restarts, and the scope is at `hantek-XXXX.local`, port 5025.
 
-[PLAN.md](PLAN.md#led) tells what the colours of the LED mean.
+The [LED](#led) tells how far it got.
+
+## LED
+
+| LED | Meaning |
+| --- | --- |
+| blue, blinking | The setup is on: connect to the network `Hantek-XXXX`. |
+| yellow, blinking | Connecting to the WiFi. |
+| red, blinking | The network was not found or the password is wrong; it goes on trying. Press BOOT to change the network. |
+| cyan, steady | Connected to the WiFi, but there is no scope at the USB port. |
+| green, steady | Ready: the scope is connected. |
+| green, flickering | A program is connected and bytes go through. |
+| purple, a short flash every two seconds | The [battery](#battery) is low and the WiFi is off. |
+| dark | Deep sleep, or no supply. Press RESET to start it again. |
+
+A plain red LED on the board is on the same pin and flickers whenever the colour changes; it means nothing.
 
 ## The page
 
