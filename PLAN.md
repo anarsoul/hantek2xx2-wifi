@@ -187,6 +187,11 @@ So the divider is by two, and the loss is on the way from the cell only.
 SuperMini boards come from several makers.
 On one without the divider the input floats and reads close to nothing, which counts as not measured: the WiFi stays on.
 
+The page shows the battery as an icon with four segments and its voltage, without percent: the curve for those was a guess.
+The segments go on at 3.45, 3.52, 3.61 and 3.82 V, as in hantek2xx2-fw for a scope of kind 3, where each is a quarter of the time that two 18650 cells lasted.
+No discharge was recorded with this board; it draws less, so a segment may stay longer than a quarter of the time.
+The icon was tried in Chromium against a made-up bridge at all five levels, and on a board.
+
 With the WiFi off the processor still runs, so the cell goes on being used, only slower, until the board sleeps after a minute.
 
 ## Limits

@@ -112,6 +112,8 @@ pub struct Report<'a> {
     /// A new firmware is being written.
     pub updating: bool,
     pub power: Power,
+    /// The filled segments of the battery icon, 0 to 4.
+    pub level: Option<u8>,
     /// The voltage at the battery input in mV.
     pub input: u16,
     /// A token is set.
@@ -159,7 +161,7 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
         to,
         "{{\"version\":{},\"slot\":{},\"uptime\":{},\"host\":{},\"ssid\":{},\"address\":\"{a}.{b}.{c}.{d}\",\
          \"signal\":{},\"scope\":{},\"busy\":{},\"updating\":{},\"power\":\"{power}\",\
-         \"battery_mv\":{},\"battery_percent\":{},\"input_mv\":{},\"token\":{}}}",
+         \"battery_mv\":{},\"battery_level\":{},\"input_mv\":{},\"token\":{}}}",
         Json(report.version),
         Maybe(report.slot),
         report.uptime,
@@ -170,7 +172,7 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
         report.busy,
         report.updating,
         Maybe(battery),
-        Maybe(report.power.percent()),
+        Maybe(report.level),
         report.input,
         report.token,
     )
@@ -217,6 +219,7 @@ mod tests {
             busy: false,
             updating: false,
             power,
+            level: power.level(None),
             input: 1700,
             token: true,
         };
@@ -232,7 +235,7 @@ mod tests {
             r#"{"version":"0.1.0+abc","slot":1,"uptime":61,"host":"hantek-1234","ssid":"a\"\\\u000a<b","#
                 .to_owned()
                 + r#""address":"10.0.0.7","signal":-65,"scope":"Hantek 2C72","busy":false,"#
-                + r#""updating":false,"power":"battery","battery_mv":3678,"battery_percent":17,"#
+                + r#""updating":false,"power":"battery","battery_mv":3678,"battery_level":3,"#
                 + r#""input_mv":1700,"token":true}"#
         );
     }
@@ -243,7 +246,7 @@ mod tests {
         for part in [
             r#""signal":null"#,
             r#""scope":null"#,
-            r#""power":"usb","battery_mv":null,"battery_percent":null"#,
+            r#""power":"usb","battery_mv":null,"battery_level":null"#,
         ] {
             assert!(text.contains(part), "{part}: {text}");
         }

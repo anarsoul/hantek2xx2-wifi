@@ -16,6 +16,15 @@ const LEAST: u16 = 2500;
 /// More than this is not a cell at all but the 5 V of USB.
 const MOST: u16 = 4400;
 
+/// The icon has one segment more from each of these, in mV at the cell. They
+/// are those of hantek2xx2-fw for a scope of kind 3 (`CORRECTED_STEPS`): a
+/// quarter each of the time that its two 18650 cells last. With the smaller
+/// current of this board a cell has a little more voltage at the same charge.
+const SEGMENTS: [u16; 4] = [3450, 3520, 3610, 3820];
+/// How far above a step the voltage has to be for a segment more, so that
+/// one does not blink.
+const HYSTERESIS: u16 = 30;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Power {
     /// The input tells nothing: a board without the divider.
@@ -45,32 +54,18 @@ impl Power {
         }
     }
 
-    /// About how full the cell is, in percent; the curve is that of a usual
-    /// LiPo cell without load.
-    pub fn percent(self) -> Option<u8> {
-        const CURVE: [(u16, u8); 9] = [
-            (3300, 0),
-            (3600, 8),
-            (3700, 20),
-            (3750, 35),
-            (3800, 48),
-            (3900, 65),
-            (4000, 80),
-            (4100, 92),
-            (4200, 100),
-        ];
+    /// How many of the four segments of the battery icon are filled, `shown`
+    /// being those it has now.
+    pub fn level(self, shown: Option<u8>) -> Option<u8> {
         let Power::Battery(mv) = self else {
             return None;
         };
-        let Some(above) = CURVE.iter().position(|&(v, _)| v >= mv) else {
-            return Some(100);
-        };
-        let Some(below) = above.checked_sub(1) else {
-            return Some(0);
-        };
-        let ((v0, p0), (v1, p1)) = (CURVE[below], CURVE[above]);
-        let part = u32::from(mv - v0) * u32::from(p1 - p0) / u32::from(v1 - v0);
-        Some(p0 + part as u8)
+        let above = |mv: u16| SEGMENTS.iter().filter(|&&step| mv >= step).count() as u8;
+        let level = above(mv);
+        Some(match shown {
+            Some(shown) if level > shown => above(mv - HYSTERESIS).max(shown),
+            _ => level,
+        })
     }
 }
 
@@ -111,11 +106,21 @@ mod tests {
     }
 
     #[test]
-    fn percent_goes_up_with_the_voltage() {
-        let percent = |mv| Power::Battery(mv).percent().unwrap();
-        assert_eq!((percent(3000), percent(3800), percent(4300)), (0, 48, 100));
-        assert!((3200..4300).all(|mv| percent(mv) <= percent(mv + 1)));
-        assert_eq!(Power::Usb.percent(), None);
+    fn fills_the_segments() {
+        let level = |mv| Power::Battery(mv).level(None).unwrap();
+        assert_eq!([3449, 3450, 3520, 3610, 3819].map(level), [0, 1, 2, 3, 3]);
+        assert_eq!([3820, 3870, 4200].map(level), [4, 4, 4]);
+        assert_eq!(Power::Usb.level(Some(2)), None);
+        assert_eq!(Power::Unknown.level(None), None);
+    }
+
+    #[test]
+    fn a_segment_does_not_blink() {
+        let level = |mv, shown| Power::Battery(mv).level(Some(shown)).unwrap();
+        assert_eq!((level(3819, 4), level(3820, 3)), (3, 3));
+        assert_eq!((level(3849, 3), level(3850, 3)), (3, 4));
+        // More than one at a time: to the one it is well above.
+        assert_eq!(level(3820, 0), 3);
     }
 
     #[test]

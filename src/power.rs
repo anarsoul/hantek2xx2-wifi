@@ -1,7 +1,7 @@
 //! The battery: measures it, and has the board restart without the radio
 //! when it is low, or into deep sleep when nobody needs it.
 
-use core::sync::atomic::{AtomicU16, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU16, Ordering};
 
 use bridge::battery::{Monitor, Power};
 use bridge::idle::Idle;
@@ -27,6 +27,10 @@ const WEIGHT: i32 = 8;
 /// The voltage at the input in mV, smoothed.
 static INPUT: AtomicU16 = AtomicU16::new(0);
 
+/// The segments of the battery icon, or `NO_LEVEL`.
+static LEVEL: AtomicU8 = AtomicU8::new(NO_LEVEL);
+const NO_LEVEL: u8 = u8::MAX;
+
 /// The power as it was measured last.
 pub fn power() -> Power {
     Power::from_input(input())
@@ -35,6 +39,11 @@ pub fn power() -> Power {
 /// The voltage at the input in mV.
 pub fn input() -> u16 {
     INPUT.load(Ordering::Relaxed)
+}
+
+/// The filled segments of the battery icon, if it runs from the battery.
+pub fn level() -> Option<u8> {
+    Some(LEVEL.load(Ordering::Relaxed)).filter(|&level| level != NO_LEVEL)
 }
 
 /// GPIO3 is on the board behind a divider of the supply.
@@ -67,7 +76,9 @@ impl Battery {
         let smooth = old + (new - old) / WEIGHT;
         self.smooth = Some(smooth);
         INPUT.store((smooth / 16) as u16, Ordering::Relaxed);
-        power()
+        let power = power();
+        LEVEL.store(power.level(level()).unwrap_or(NO_LEVEL), Ordering::Relaxed);
+        power
     }
 }
 

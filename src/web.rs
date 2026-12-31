@@ -134,6 +134,7 @@ impl Bridge {
             busy: tcp::CLIENT.try_get() == Some(true),
             updating: ota::busy(),
             power: power::power(),
+            level: power::level(),
             input: power::input(),
             token: !token().is_empty(),
         };

@@ -191,6 +191,7 @@ The trial does not use the states of images in `otadata`: what a bootloader does
 
 `power::run` reads GPIO3 once a second, with the curve calibration of the ADC (`AdcCalCurve`).
 The value is smoothed over about eight readings: single ones differ by 0.06 V.
+`Power::level` makes the segments of the battery icon of it, with 30 mV of hysteresis; the page only draws them.
 `battery::Monitor` tells when it was below or above the limits for long enough.
 The board then restarts in the other mode; the connections of programs are not closed before.
 A low battery is remembered over that restart, so that it needs the higher limit to come back.

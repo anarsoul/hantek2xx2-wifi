@@ -12,6 +12,10 @@ summary{cursor:pointer;font-weight:600}
 dialog{width:calc(100% - 2rem);max-width:26rem;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px}
 dialog::backdrop{background:#0008}
 footer{text-align:center}
+.cell{display:inline-flex;gap:2px;width:2.3em;height:1.1em;padding:2px;margin-right:.35em;border:1.5px solid;border-radius:4px;position:relative;vertical-align:-.15em}
+.cell::after{content:"";position:absolute;left:100%;top:25%;width:3px;height:50%;margin-left:1.5px;border-radius:0 2px 2px 0;background:currentColor}
+.cell i{flex:1;border-radius:1px}
+.cell i.on{background:currentColor}
 .stale dl{opacity:.45}
 </style>
 <main id=page>
@@ -66,6 +70,13 @@ function put(id, text, kind, more) {
   to.textContent = text;
   if (more) to.append(Object.assign(document.createElement("small"), { textContent: more }));
 }
+// The icon has a segment for each of the four levels.
+function battery(level, volts) {
+  put("power", "", ["bad", "warn"][level]);
+  const cell = Object.assign(document.createElement("span"), { className: "cell", role: "img", ariaLabel: `Battery, ${level} of 4` });
+  for (let i = 0; i < 4; i++) cell.append(Object.assign(document.createElement("i"), { className: i < level ? "on" : "" }));
+  $("power").append(cell, " " + volts);
+}
 function note(text, kind = "bad") {
   put("note", text, kind);
   $("note").hidden = !text;
@@ -85,7 +96,7 @@ function show(s) {
   }
   if (s.power === "usb") put("power", "USB");
   else if (s.power === "battery")
-    put("power", `Battery, about ${s.battery_percent} %`, s.battery_mv < 3500 ? "bad" : s.battery_mv < 3600 ? "warn" : "", (s.battery_mv / 1000).toFixed(2) + " V");
+    battery(s.battery_level, (s.battery_mv / 1000).toFixed(2) + " V");
   else put("power", "Not measured");
   $("version").textContent = s.version;
   $("tokenis").textContent = s.token ? "A token is set. The buttons, updates and a new token ask for it." : "No token is set: everybody on the network can use the buttons and update the firmware.";

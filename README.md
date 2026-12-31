@@ -51,6 +51,9 @@ If the new firmware does not get into the network in three starts, the one befor
 A board with a firmware from before the updates has to be flashed over USB once, since the flash is divided differently.
 
 ## Battery
+
+The page shows the battery as an icon with four segments, and its voltage.
+The icon is yellow with one segment left and red with none, from about 3.45 V down.
 Below 3.4 V the WiFi goes off and the LED flashes purple every two seconds; it comes back at 3.6 V.
 
 On the battery the bridge goes into deep sleep after a minute without a scope, and the LED is dark.
