@@ -17,7 +17,7 @@ use embedded_io_async::Write;
 use crate::mode::{self, Mode};
 use crate::store::Shared;
 use crate::wifi::{self, Name};
-use crate::{ota, power, tcp, usb};
+use crate::{ota, power, stack, tcp, usb};
 
 pub const PORT: u16 = 80;
 /// How long a browser may take for a request and for the reply.
@@ -137,6 +137,7 @@ impl Bridge {
             level: power::level(),
             input: power::input(),
             token: !token().is_empty(),
+            stack_free: stack::free(),
         };
         let mut text = String::new();
         let _ = page::json(&mut text, &report);

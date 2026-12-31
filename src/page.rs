@@ -118,6 +118,8 @@ pub struct Report<'a> {
     pub input: u16,
     /// A token is set.
     pub token: bool,
+    /// Bytes of the stack that were never used since the start.
+    pub stack_free: usize,
 }
 
 /// Text in a string of JSON.
@@ -161,7 +163,7 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
         to,
         "{{\"version\":{},\"slot\":{},\"uptime\":{},\"host\":{},\"ssid\":{},\"address\":\"{a}.{b}.{c}.{d}\",\
          \"signal\":{},\"scope\":{},\"busy\":{},\"updating\":{},\"power\":\"{power}\",\
-         \"battery_mv\":{},\"battery_level\":{},\"input_mv\":{},\"token\":{}}}",
+         \"battery_mv\":{},\"battery_level\":{},\"input_mv\":{},\"token\":{},\"stack_free\":{}}}",
         Json(report.version),
         Maybe(report.slot),
         report.uptime,
@@ -175,6 +177,7 @@ pub fn json(to: &mut impl Write, report: &Report) -> Result {
         Maybe(report.level),
         report.input,
         report.token,
+        report.stack_free,
     )
 }
 
@@ -222,6 +225,7 @@ mod tests {
             level: power.level(None),
             input: 1700,
             token: true,
+            stack_free: 34432,
         };
         let mut text = String::new();
         json(&mut text, &report).unwrap();
@@ -236,7 +240,7 @@ mod tests {
                 .to_owned()
                 + r#""address":"10.0.0.7","signal":-65,"scope":"Hantek 2C72","busy":false,"#
                 + r#""updating":false,"power":"battery","battery_mv":3678,"battery_level":3,"#
-                + r#""input_mv":1700,"token":true}"#
+                + r#""input_mv":1700,"token":true,"stack_free":34432}"#
         );
     }
 

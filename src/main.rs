@@ -15,6 +15,7 @@ mod ota;
 mod power;
 mod setup;
 mod sleep;
+mod stack;
 mod store;
 mod tcp;
 mod usb;
@@ -58,6 +59,7 @@ extern "Rust" fn custom_halt() -> ! {
 
 #[esp_hal::main]
 async fn main(spawner: Spawner) {
+    stack::paint();
     // The slowest clock that the radio works with: the board gets hot.
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
     let mut peripherals = esp_hal::init(config);

@@ -42,6 +42,7 @@ The program:
 | `src/ota.rs` | Updates over the air, and the way back. |
 | `src/power.rs` | Measures the battery and has the board restart when it is low, or to sleep. |
 | `src/sleep.rs` | The deep sleep. |
+| `src/stack.rs` | How much of the stack was never used, for `stack_free` of the status. |
 | `src/web.rs` | HTTP for both modes, and the requests of the page of the bridge. |
 | `src/usb.rs` | The USB host: finds the scope and carries its bytes. |
 | `src/net.rs` | The radio as the network stack sees it, with `mss.rs` in between. |
@@ -69,7 +70,7 @@ After a panic the board restarts (`custom_halt`).
 `link.x` is the linker script, `linkall.x` of esp-hal with one more section, `.rwtext.scope`:
 the code that carries the USB bytes runs from SRAM, because the misses of the flash cache made it slow.
 It takes the functions of other crates by their names, so look at the size of that section after an update of them.
-What it takes is missing from the stack of the main task.
+What it takes is missing from the stack of the main task; `stack_free` of `/api/status` tells how much of that was never used.
 
 ## USB
 
