@@ -135,7 +135,14 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   The status was answered in less than 0.1 s while the flash was written.
   Requests with the `Origin` or the `Host` of another site were refused.
   The buttons for the sleep and the setup work.
-  Not tried on a board: a token, and the way back from a firmware that does not work.
+  With v0.1.0-rc1, on the battery and with a 2C72: a token is set, changed and removed, and outlasts an update.
+  Without it, or with a wrong one, a change of the token, an update, the sleep and the setup are refused.
+  An update with the token went into slot 0.
+  Of ten images sent, eight of them with one wrong bit on purpose, nine arrived whole, in 9 s to 12 s.
+  One, with the token, ended after 40 s with a reset connection, and the firmware stayed.
+  Why is not known; the same requests five times more did not bring it back.
+  Right after several refusals a connection may be refused for a moment, while all three listeners are busy.
+  Not tried on a board: the way back from a firmware that does not work, and the token on the page in a browser.
 
 - [x] Stage 10: a WebSocket on port 5025.
   Built, with tests on the computer for the handshake and the frames.
@@ -149,11 +156,12 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   On the computer: the scripts, and the page in Chromium without a board.
   On a board, on USB power and without a scope: `-ota.bin` of the release v0.1.0-rc1 went over the air into slot 1, and the board was back in the network with it.
   Then with a 2C72, on the battery: `tools/test-ws.py` passes, with 184 frames of `WAV:FRAM?` in 10 s.
-  Not tried: an installation from the browser, and `-full.bin` on a board.
+  The board was flashed from the browser, with the page on `localhost` and the files of v0.1.0-rc1.
+  Without erasing, it came back into the network by itself; after erasing, it was set up anew.
+  Not tried: the published page, `-full.bin` on a board, and that an installation starts slot 0 when slot 1 ran before.
 
 ## To find out on a board
 
-- An update from the battery.
 - That a firmware that does not work is taken back after three starts.
 
 - Whether the scope is found again after the cable is pulled and put back, and after the scope is turned off and on.
