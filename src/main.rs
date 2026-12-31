@@ -91,10 +91,10 @@ async fn main(spawner: Spawner) {
         (Mode::Bridge, Some(network)) => {
             let usb = usb::run(peripherals.USB_FS, peripherals.GPIO20, peripherals.GPIO19);
             spawner.spawn(usb.unwrap());
-            let station = wifi::station(peripherals.WIFI, &network, &host);
+            let station = wifi::station(peripherals.WIFI, &network);
             let (controller, stack, runner) = station.expect("the radio");
             spawner.spawn(wifi::run_stack(runner).unwrap());
-            spawner.spawn(wifi::connect(controller, network.clone()).unwrap());
+            spawner.spawn(wifi::connect(controller, stack, network.clone(), host.clone()).unwrap());
             spawner.spawn(wifi::address(stack).unwrap());
             web::start(spawner, stack, &host, &network.ssid);
             spawner.spawn(mdns::run(stack, host).unwrap());

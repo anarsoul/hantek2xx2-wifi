@@ -5,7 +5,8 @@ use core::sync::atomic::{AtomicI8, Ordering};
 use bridge::network::Network;
 use bridge::status::Wifi;
 use embassy_futures::select::{Either3, select3};
-use embassy_net::{Config, DhcpConfig, Runner, Stack, StackResources};
+use embassy_net::udp::{PacketMetadata, UdpSocket};
+use embassy_net::{Config, ConfigV4, DhcpConfig, Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::efuse::base_mac_address;
 use esp_hal::peripherals::WIFI;
@@ -26,6 +27,12 @@ use crate::{led, tcp};
 pub const SOCKETS: usize = 7;
 /// The time between two tries to connect.
 const RETRY: Duration = Duration::from_secs(3);
+/// Between the connection and DHCP. The driver says that it is connected
+/// before it can send, so a request sent at once is lost, and the next one
+/// follows only 10 s later.
+const SETTLE: Duration = Duration::from_millis(500);
+/// Any port that nothing else uses, for `start_dhcp`.
+const WAKE_PORT: u16 = 12346;
 
 /// The power of the transmitter in 0.25 dBm: 2 dBm, the least there is.
 /// The SuperMini was not heard at 8.5 dBm and more, see `PLAN.md`.
@@ -139,7 +146,6 @@ async fn strongest(
 pub fn station(
     wifi: WIFI<'static>,
     network: &Network,
-    host: &str,
 ) -> Option<(
     WifiController<'static>,
     Stack<'static>,
@@ -150,10 +156,21 @@ pub fn station(
         .inspect_err(|e| log::error!("wifi: {e:?}"))
         .ok()?;
 
+    // Without DHCP: `connect` starts it.
+    let (stack, runner) = stack(Interface::station(), Config::default());
+    Some((controller, stack, runner))
+}
+
+fn start_dhcp(stack: Stack<'static>, host: &str) {
     let mut dhcp = DhcpConfig::default();
     dhcp.hostname = host.try_into().ok();
-    let (stack, runner) = stack(Interface::station(), Config::dhcpv4(dhcp));
-    Some((controller, stack, runner))
+    stack.set_config_v4(ConfigV4::Dhcp(dhcp));
+    // That does not wake the stack, and it would send the request only when
+    // something else happens. To bind a socket does.
+    let (mut rx_meta, mut tx_meta) = ([PacketMetadata::EMPTY; 1], [PacketMetadata::EMPTY; 1]);
+    let (mut rx, mut tx) = ([0; 1], [0; 1]);
+    let mut socket = UdpSocket::new(stack, &mut rx_meta, &mut rx, &mut tx_meta, &mut tx);
+    let _ = socket.bind(WAKE_PORT);
 }
 
 /// After so many failures in a row one try is left to the driver: the
@@ -163,7 +180,12 @@ const DRIVER_CHOOSES: u32 = 3;
 /// Keeps the station connected, each time to the access point that is the
 /// strongest then.
 #[embassy_executor::task]
-pub async fn connect(mut controller: WifiController<'static>, network: Network) {
+pub async fn connect(
+    mut controller: WifiController<'static>,
+    stack: Stack<'static>,
+    network: Network,
+    host: Name,
+) {
     let mut client = tcp::CLIENT.receiver().unwrap();
     let mut failures = 0;
     loop {
@@ -197,6 +219,8 @@ pub async fn connect(mut controller: WifiController<'static>, network: Network) 
                 continue;
             }
         }
+        Timer::after(SETTLE).await;
+        start_dhcp(stack, &host);
         // The radio sleeps between the beacons only while no program is
         // connected: it would answer late.
         loop {
@@ -228,6 +252,7 @@ pub async fn connect(mut controller: WifiController<'static>, network: Network) 
                 Either3::Second(_) | Either3::Third(()) => {}
             }
         }
+        stack.set_config_v4(ConfigV4::None);
         SIGNAL.store(0, Ordering::Relaxed);
         led::wifi(Wifi::Connecting);
     }

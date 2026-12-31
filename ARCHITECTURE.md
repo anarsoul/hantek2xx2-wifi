@@ -114,6 +114,8 @@ What another firmware left there is taken for no network, and is erased only whe
   Before each try it searches for the access points of the network and takes the strongest, by its BSSID and channel:
   the driver by itself takes the first that it hears.
   After two failures in a row the third try is left to the driver, which looks at all channels too.
+  It starts DHCP 500 ms after the connection and stops it when that is lost:
+  the driver says that it is connected before it can send, and a request that is lost is repeated only after 10 s.
   While connected it stays where it is, also when another access point becomes stronger.
   It turns the power saving of the radio off while a program has the scope: with it a command would wait for the next beacon.
 - `wifi::limit_power` sets the transmitter to 2 dBm in both modes, see [PLAN.md](PLAN.md#the-power-of-the-transmitter).

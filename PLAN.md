@@ -75,6 +75,7 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   The radio alone sent 270 KiB/s and more.
   Of 83 connections one after the other, 82 worked and one was refused: both listeners were still busy with the ones before.
   Now and then the link stalls for a second or longer.
+  Since DHCP waits 500 ms for the link the bridge connects faster, as seen on a board and not measured.
 - [x] Stage 5: the setup, with the access point, DHCP, DNS and the page.
   On a board: a phone connected, opened the page and saved a network.
 - [ ] Stage 6: the rate of `WAV:FRAM?` against USB, and the user's part of the README.
