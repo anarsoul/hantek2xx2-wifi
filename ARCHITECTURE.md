@@ -29,6 +29,7 @@ The library:
 | `src/status.rs` | The states that the LED tells, and their colours over time. |
 | `src/token.rs` | The token: what can be one, and whether a request has it. |
 | `src/trial.rs` | Whether a new firmware goes on or the one before comes back. |
+| `src/websocket.rs` | WebSocket: tells a browser from a program, the handshake, and the frames. |
 
 The program:
 
@@ -136,6 +137,22 @@ What another firmware left there is taken for no network, and is erased only whe
 - Without a scope a connection is closed at once, and an open one ends when the scope goes.
 - A program that closed its side gets replies until there were none for 500 ms.
 - A program that vanished is noticed after about 20 s by the keepalive.
+
+### WebSocket
+
+A connection to port 5025 that begins with a request of HTTP is a WebSocket, or is refused.
+Otherwise any web page could send commands as the body of a `POST`.
+
+- `is_request` looks at the first bytes without taking them, for 200 ms at the most.
+  Only a program that says nothing waits that long.
+  A request that comes later ends the connection, and nothing of it gets to the scope.
+- `handshake` refuses before the wait for `TURN`; the answer 101 comes only when the port of the scope is open.
+  Without a scope it is 503.
+- `Origin` has to be the computer of the browser, the bridge or OpenOSC Panel; a request without it is not from a browser.
+  The token is not asked for, as on the plain port.
+- `Decoder` works on the bytes as they come and keeps none but those of a ping or a close, so a frame may have any length.
+- What goes to the browser is written by `send` alone, also the answers to a ping and a close (`Answer`): so no frame ends up inside another.
+- When the scope goes the connection ends without a close frame, since `send` may be in the middle of another one.
 
 ## The page of the bridge
 

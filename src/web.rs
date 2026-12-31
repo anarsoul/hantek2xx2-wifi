@@ -31,7 +31,7 @@ const FORBIDDEN: &str = "403 Forbidden";
 
 pub const HTML: &str = "text/html";
 const JSON: &str = "application/json";
-const TEXT: &str = "text/plain";
+pub const TEXT: &str = "text/plain";
 
 /// The token, as it is in the flash.
 static TOKEN: Mutex<CriticalSectionRawMutex, RefCell<Token>> =
@@ -44,7 +44,7 @@ fn token() -> Token {
 /// Reads until `enough` of the request is there, and gives how many bytes
 /// there are; `Some(0)` if it is not a request or does not fit, None if the
 /// browser is gone.
-async fn read(
+pub async fn read(
     socket: &mut TcpSocket<'_>,
     bytes: &mut [u8],
     mut n: usize,
@@ -98,11 +98,17 @@ pub async fn close(socket: &mut TcpSocket<'_>) {
 
 /// Takes the rest of a body that nobody wants: a connection that ends before
 /// it was read is reset, and the browser does not show the reply.
-async fn drain(socket: &mut TcpSocket<'_>) {
+pub async fn drain(socket: &mut TcpSocket<'_>) {
     socket.close();
     let mut bytes = [0; 256];
     let rest = async { while !matches!(socket.read(&mut bytes).await, Ok(0) | Err(_)) {} };
     let _ = with_timeout(PATIENCE, rest).await;
+}
+
+/// The address of the bridge.
+pub fn address(stack: Stack<'static>) -> [u8; 4] {
+    let config = stack.config_v4();
+    config.map_or([0; 4], |c| c.address.address().octets())
 }
 
 /// What the page is told about and needs for its buttons.
@@ -114,11 +120,6 @@ struct Bridge {
 }
 
 impl Bridge {
-    fn address(&self) -> [u8; 4] {
-        let config = self.stack.config_v4();
-        config.map_or([0; 4], |c| c.address.address().octets())
-    }
-
     fn status(&self) -> String {
         let scope = usb::name();
         let report = Report {
@@ -127,7 +128,7 @@ impl Bridge {
             uptime: Instant::now().as_secs(),
             host: &self.host,
             ssid: &self.ssid,
-            address: self.address(),
+            address: address(self.stack),
             signal: wifi::signal(),
             scope: scope.as_deref(),
             busy: tcp::CLIENT.try_get() == Some(true),
@@ -143,7 +144,7 @@ impl Bridge {
 
     /// Whether the request may change something; the reply if not.
     fn admit(&self, request: &Request) -> Result<(), ota::Refusal> {
-        if !request.is_from_here(&self.host, self.address()) {
+        if !request.is_from_here(&self.host, address(self.stack)) {
             log::warn!(
                 "web: refused, host {:?}, origin {:?}",
                 request.host,

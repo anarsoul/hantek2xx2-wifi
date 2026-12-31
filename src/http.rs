@@ -17,6 +17,10 @@ pub struct Request<'a> {
     /// `POST` to another site.
     pub origin: Option<&'a str>,
     pub authorization: Option<&'a str>,
+    /// The three of a WebSocket, see `websocket.rs`.
+    pub upgrade: Option<&'a str>,
+    pub key: Option<&'a str>,
+    pub version: Option<&'a str>,
 }
 
 /// Domains that a network at home may add to the name of the bridge. Nobody
@@ -84,6 +88,7 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
     };
     let mut length = 0;
     let (mut host, mut origin, mut authorization) = (None, None, None);
+    let (mut upgrade, mut key, mut version) = (None, None, None);
     for (name, value) in lines.filter_map(|line| line.split_once(':')) {
         if name.eq_ignore_ascii_case("content-length") {
             let Ok(n) = value.trim().parse() else {
@@ -96,6 +101,12 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
             origin = Some(value.trim());
         } else if name.eq_ignore_ascii_case("authorization") {
             authorization = Some(value.trim());
+        } else if name.eq_ignore_ascii_case("upgrade") {
+            upgrade = Some(value.trim());
+        } else if name.eq_ignore_ascii_case("sec-websocket-key") {
+            key = Some(value.trim());
+        } else if name.eq_ignore_ascii_case("sec-websocket-version") {
+            version = Some(value.trim());
         }
     }
     Parsed::Head(Request {
@@ -106,6 +117,9 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
         host,
         origin,
         authorization,
+        upgrade,
+        key,
+        version,
     })
 }
 
@@ -150,6 +164,9 @@ mod tests {
                 host: Some("a"),
                 origin: None,
                 authorization: None,
+                upgrade: None,
+                key: None,
+                version: None,
             })
         );
         for n in 0..bytes.len() - 6 {
@@ -166,6 +183,9 @@ mod tests {
             host,
             origin,
             authorization: None,
+            upgrade: None,
+            key: None,
+            version: None,
         };
         request.is_from_here("hantek-12ab", [10, 0, 0, 7])
     }

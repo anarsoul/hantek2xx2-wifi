@@ -31,6 +31,8 @@ The target is set in `.cargo/config.toml`.
   After flashing that way, press RESET: a reset by software stays in the bootloader (`boot:0x20 (DOWNLOAD...)`).
 - Image for an update over the air: `tools/ota.sh`; with an address it also sends it.
   Ask the user before that too.
+- Test of port 5025 with a scope, plain and as a WebSocket: `tools/test-ws.py hantek-XXXX.local`.
+  No other program may use the scope; ask the user before.
 - Log: UART0 at 115200 baud, TX on GPIO43, with a serial adapter of 3.3 V.
   The level is `ESP_LOG` in `.cargo/config.toml`, at build time.
 

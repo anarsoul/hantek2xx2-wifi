@@ -16,3 +16,4 @@ pub mod page;
 pub mod status;
 pub mod token;
 pub mod trial;
+pub mod websocket;

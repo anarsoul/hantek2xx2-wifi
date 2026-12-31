@@ -127,8 +127,8 @@ async fn main(spawner: Spawner) {
             spawner.spawn(wifi::connect(controller, stack, network.clone(), host.clone()).unwrap());
             spawner.spawn(wifi::address(stack, store).unwrap());
             web::start(spawner, stack, &host, &network.ssid, store, token);
+            tcp::start(spawner, stack, &host);
             spawner.spawn(mdns::run(stack, host).unwrap());
-            tcp::start(spawner, stack);
         }
         (_, network) => setup::run(spawner, peripherals.WIFI, store, host, network.is_some()).await,
     }

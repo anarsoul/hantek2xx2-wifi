@@ -33,6 +33,13 @@ It also has buttons:
 
 `http://hantek-XXXX.local/api/status` gives the same status in JSON.
 
+## Web pages
+
+Port 5025 is also a WebSocket, `ws://hantek-XXXX.local:5025`, since a web page cannot open a TCP port.
+Its messages have the bytes of the SCPI port, divided anywhere.
+The bridge accepts pages from a server on the same computer (`http://localhost`), from the bridge itself and from `https://fyfar.github.io`, where OpenOSC Panel is.
+A page from `https://` also needs the browser to allow the connection to the local network.
+
 ## Update
 
 `tools/ota.sh` builds the image `target/hantek2xx2-wifi.bin` for the page.

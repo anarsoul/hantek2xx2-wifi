@@ -31,6 +31,7 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   A program that vanished is found by keepalive.
 - DTR is on while a program is connected, and goes off and on for the next one: by that the scope drops what was for the one before.
 - The bytes go through unchanged.
+- The same port is a WebSocket for web pages, as in the virtual scope, for the pages of `http://localhost`, of the bridge and of OpenOSC Panel.
 - The scope may be connected and disconnected at any time.
 - Only a device with the manufacturer string `hantek2xx2-fw` is taken: its USB IDs, `1209:0001`, are test numbers that will change.
 
@@ -132,6 +133,14 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   The buttons for the sleep and the setup work.
   Not tried on a board: a token, and the way back from a firmware that does not work.
 
+- [x] Stage 10: a WebSocket on port 5025.
+  Built, with tests on the computer for the handshake and the frames.
+  On a board with a 2C72: `tools/test-ws.py` passes, with the origins, a `POST` at once and late, pings, a picture, and a page that waits for a program.
+  It got 199 frames of `WAV:FRAM?` in 10 s.
+  Chromium 158 connected from a page of `http://localhost`, got the reply to `*IDN?` and closed the connection cleanly.
+  Not tried: a page from `https://`.
+  OpenOSC Panel does not take the address of the bridge yet: from a secure page it accepts only addresses of the same computer.
+
 ## To find out on a board
 
 - An update from the battery.
@@ -190,5 +199,4 @@ With the WiFi off the processor still runs, so the cell goes on being used, only
   A fixed WPA2 password would close that.
 - A network with WPA3 alone is not supported by the settings of esp-radio that are used.
 - Only IPv4.
-- No WebSocket, which the virtual scope has for web pages.
-  It can come later.
+- The origins that may use the WebSocket are fixed in the firmware; the virtual scope has `--origin` for others.
