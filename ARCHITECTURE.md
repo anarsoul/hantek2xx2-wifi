@@ -21,6 +21,7 @@ The library:
 | `src/dhcp.rs` | The DHCP server of the setup: a packet in, a reply out. |
 | `src/dns.rs` | DNS answers for the setup and for mDNS. |
 | `src/http.rs` | The head of an HTTP request, and the fields of a form. |
+| `src/idle.rs` | When there was nothing to do for long enough to sleep. |
 | `src/mss.rs` | Shortens the TCP segments, in the frame that opens a connection. |
 | `src/network.rs` | The WiFi network, its bytes in the flash, and the list of those found. |
 | `src/page.rs` | The pages of the setup, and the status page. |
@@ -31,10 +32,11 @@ The program:
 | File | What it does |
 | --- | --- |
 | `src/main.rs` | The start, and the tasks of each mode. |
-| `src/mode.rs` | Bridge, setup or low battery, the flag in the RTC memory, and the button. |
+| `src/mode.rs` | Bridge, setup, low battery or sleep, the flag in the RTC memory, and the button. |
 | `src/led.rs` | The WS2812, through the RMT. |
 | `src/store.rs` | The saved network, in the partition `nvs`. |
-| `src/power.rs` | Measures the battery and has the board restart when it is low. |
+| `src/power.rs` | Measures the battery and has the board restart when it is low, or to sleep. |
+| `src/sleep.rs` | The deep sleep. |
 | `src/web.rs` | HTTP for both modes, and the status page. |
 | `src/usb.rs` | The USB host: finds the scope and carries its bytes. |
 | `src/net.rs` | The radio as the network stack sees it, with `mss.rs` in between. |
@@ -45,7 +47,8 @@ The program:
 
 ## Start
 
-`main` loads the network from the flash and takes the mode with `mode::take`, which clears the flag.
+`main` takes the mode with `mode::take`, which clears the flag, and loads the network from the flash.
+For `Mode::Sleep` it goes to sleep before anything else is started.
 With a low battery the mode is `Mode::Low`, and otherwise, without a network, the setup.
 `led::run`, `mode::button` and `power::run` run in all modes.
 
@@ -137,6 +140,19 @@ The value is smoothed over about eight readings: single ones differ by 0.06 V.
 The board then restarts in the other mode; the connections of programs are not closed before.
 A low battery is remembered over that restart, so that it needs the higher limit to come back.
 All restarts go through `mode::request`, which waits until BOOT is up.
+
+## Sleep
+
+`power::run` also asks for `Mode::Sleep`, when the board runs from the battery and `unused` held for a minute, or 5 in the setup (`idle::Idle`).
+The board restarts for it like for any other mode, so the radio and the USB host are off and BOOT is up when `sleep::sleep` runs.
+
+- It turns the WS2812 off and holds GPIO48 low, or the red LED on the same pin is lit.
+  In deep sleep the hold needs `DG_PAD_AUTOHOLD_EN` too, which esp-hal does not set.
+  The hold outlasts the sleep, so every start releases it with `sleep::release_led`.
+- esp-hal panics without a source that ends the sleep, so BOOT is one.
+  RESET needs nothing.
+- The RTC regulator stays on, unlike in `RtcSleepConfig::deep`: ESP-IDF does not support RTC pins as inputs without it.
+- The end of the sleep is a start like after power-on: the RTC memory is not kept.
 
 ## Setup
 

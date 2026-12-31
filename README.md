@@ -23,6 +23,9 @@ It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [em
 `http://hantek-XXXX.local/` tells whether the scope is connected, the network and its signal, and the voltage of the battery.
 Below 3.4 V the WiFi goes off and the LED flashes purple every two seconds; it comes back at 3.6 V.
 
+On the battery the bridge goes into deep sleep after a minute without a scope, and the LED is dark.
+Press RESET to start it again; BOOT does the same.
+
 ## Documents
 
 - [PLAN.md](PLAN.md): what it will do, the hardware and the stages.

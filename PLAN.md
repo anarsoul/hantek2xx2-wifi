@@ -44,12 +44,22 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   With a network saved before, it goes back by itself after 5 minutes without a client.
 - A wrong password or a network that is gone does not start the setup: the bridge goes on trying and the LED tells.
 
+### Sleep
+
+- On the battery the board goes into deep sleep after a minute without a scope, so that the cell need not be unplugged.
+  With a low battery it does so after a minute in any case, and in the setup after 5 minutes without a client if no network is saved.
+- RESET starts it again, from the beginning.
+  BOOT does too: esp-hal does not sleep without anything that ends the sleep.
+  Connecting a scope or a charger does not.
+- With USB power it stays on, and so it does on a board without the divider at GPIO3, where the battery cannot be told.
+
 ### LED
 
 | LED | Meaning |
 | --- | --- |
 | blue, blinking | setup |
 | purple, a short flash every 2 s | the battery is low, the WiFi is off |
+| dark | deep sleep |
 | yellow, blinking | connecting to the WiFi |
 | red, blinking | the WiFi does not connect |
 | cyan | the WiFi is there, no scope |
@@ -88,6 +98,11 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   From a cell with a 2C72: the page showed the scope and 3.63 V to 3.69 V, without smoothing then; the limits were not tried.
   Once the LED stayed dark on the cell; why is not known, and it ran from the same cell minutes later, after a while on the charger.
   The board may stop before it can tell that the battery is low.
+- [x] Stage 8: the deep sleep.
+  On a board, from the cell: it went to sleep with all LEDs dark, and RESET started it again.
+  Before that the red LED stayed lit in the sleep, because the hold of GPIO48 did not work there.
+  Tried without the sleep: it is dark with the pin low, lit with the pin high and dim with the pin let go.
+  Now the hold is enabled for the deep sleep too.
 
 ## To find out on a board
 
@@ -95,6 +110,9 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 - How much of the processor the USB driver takes while the scope has nothing to send: it asks again at once after each NAK.
   If the WiFi suffers, USB goes to the second core.
 - The power that the board takes from the cell with the WiFi on.
+- The sleep: that it does not come on a charger, that BOOT ends it, and that BOOT does not lead to the bootloader.
+- The current in the sleep.
+  The WS2812 and the divider stay connected to the supply, and may take more than the chip.
 - Whether any voltage reaches VBUS when the board runs from `B+` or `3V3`.
 
 ## The power of the transmitter
@@ -128,7 +146,7 @@ So the divider is by two, and the loss is on the way from the cell only.
 SuperMini boards come from several makers.
 On one without the divider the input floats and reads close to nothing, which counts as not measured: the WiFi stays on.
 
-With the WiFi off the processor still runs, so the cell goes on being used, only slower.
+With the WiFi off the processor still runs, so the cell goes on being used, only slower, until the board sleeps after a minute.
 
 ## Limits
 

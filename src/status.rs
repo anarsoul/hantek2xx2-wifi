@@ -7,6 +7,8 @@ pub enum Status {
     Setup,
     /// The battery is low, and the radio is off.
     LowBattery,
+    /// In deep sleep.
+    Asleep,
     /// Connecting to the WiFi network.
     Connecting,
     /// The WiFi network refuses the password or is not there.
@@ -60,7 +62,7 @@ impl Status {
         let (colour, half_period) = match self {
             // Short and seldom: it runs from what is left.
             Status::LowBattery if ms % 2000 < 100 => return colour(16, 0, 20),
-            Status::LowBattery => return OFF,
+            Status::LowBattery | Status::Asleep => return OFF,
             Status::Setup => (colour(0, 0, 24), 500),
             Status::Connecting => (colour(16, 10, 0), 250),
             Status::WifiFailed => (colour(24, 0, 0), 250),
@@ -86,6 +88,11 @@ mod tests {
             assert!((0..3000).all(|ms| status.colour(ms) == status.colour(0)));
             assert_ne!(status.colour(0), OFF);
         }
+    }
+
+    #[test]
+    fn dark_while_asleep() {
+        assert!((0..3000).all(|ms| Status::Asleep.colour(ms) == OFF));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use bridge::status::{Colour, Status, Wifi};
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
-use embassy_time::{Duration, Instant, Ticker};
+use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_hal::Async;
 use esp_hal::gpio::Level;
 use esp_hal::peripherals::{GPIO48, RMT, RMT_CH0};
@@ -38,6 +38,7 @@ fn status(mode: Mode) -> Status {
     match mode {
         Mode::Setup => Status::Setup,
         Mode::Low => Status::LowBattery,
+        Mode::Sleep => Status::Asleep,
         Mode::Bridge => Status::bridge(
             WIFI.lock(|w| *w),
             usb::SCOPE.try_get() == Some(true),
@@ -54,6 +55,16 @@ async fn send(channel: &mut TxChannel<'_, Async>, colour: Colour) {
     if let Err(e) = channel.transmit_async(&codes).await {
         log::warn!("led: {e:?}");
     }
+}
+
+/// Turns the LED off for the sleep.
+pub async fn off(rmt: RMT<'_>, channel: RMT_CH0<'_>, pin: GPIO48<'_>) {
+    let rmt = Rmt::new(rmt, RmtConfig::default()).unwrap().into_async();
+    let config = TxConfig::default().with_tick_rate(TICKS);
+    let mut channel = rmt.async_tx_channel(channel, config).unwrap().with_pin(pin);
+    send(&mut channel, Status::Asleep.colour(0)).await;
+    // The LED takes the colour once the line was low for a while.
+    Timer::after(Duration::from_millis(1)).await;
 }
 
 #[embassy_executor::task]

@@ -52,6 +52,11 @@ fn heard() {
     HEARD.store(Instant::now().as_secs() as u32, Ordering::Relaxed);
 }
 
+/// How long no client was heard, in seconds.
+pub fn silent() -> u32 {
+    Instant::now().as_secs() as u32 - HEARD.load(Ordering::Relaxed)
+}
+
 async fn scan(controller: &mut WifiController<'static>) {
     // The default of 20 ms on a channel misses most networks.
     let time = esp_hal::time::Duration::from_millis(120);
@@ -279,8 +284,7 @@ pub async fn run(
             }
             Err(_) => {}
         }
-        let silent = Instant::now().as_secs() as u32 - HEARD.load(Ordering::Relaxed);
-        if saved && u64::from(silent) >= IDLE.as_secs() {
+        if saved && u64::from(silent()) >= IDLE.as_secs() {
             log::info!("setup: nobody came, back to the saved network");
             return_to_bridge().await;
         }

@@ -1,17 +1,23 @@
 //! The battery: measures it, and has the board restart without the radio
-//! when it is low.
+//! when it is low, or into deep sleep when nobody needs it.
 
 use core::sync::atomic::{AtomicU16, Ordering};
 
 use bridge::battery::{Monitor, Power};
+use bridge::idle::Idle;
 use embassy_time::{Duration, Instant, Ticker};
 use esp_hal::Blocking;
 use esp_hal::analog::adc::{Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation};
 use esp_hal::peripherals::{ADC1, GPIO3};
 
 use crate::mode::{self, Mode};
+use crate::{setup, usb};
 
 const PERIOD: Duration = Duration::from_secs(1);
+/// How long nobody has to need the board before it sleeps.
+const PATIENCE: Duration = Duration::from_secs(60);
+/// The same in the setup, where somebody may be typing a password.
+const SETUP_PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// Conversions for one value.
 const SAMPLES: u32 = 32;
 
@@ -65,19 +71,41 @@ impl Battery {
     }
 }
 
-/// Restarts the board without the radio when the battery is low, and as a
-/// bridge once it is good again.
+/// Whether nobody needs the board now.
+fn unused(mode: Mode) -> bool {
+    match mode {
+        Mode::Bridge => usb::SCOPE.try_get() != Some(true),
+        // A client sends something every now and then. With a network from
+        // before, the setup goes back to the bridge by itself, and sooner.
+        Mode::Setup => setup::silent() >= 2,
+        // The USB port is off, so whether there is a scope is not known.
+        Mode::Low | Mode::Sleep => true,
+    }
+}
+
+/// Restarts the board without the radio when the battery is low, as a
+/// bridge once it is good again, and into deep sleep when it runs from the
+/// battery and nobody needed it for long.
 #[embassy_executor::task]
 pub async fn run(mut battery: Battery, mode: Mode) {
     let mut monitor = Monitor::new(mode == Mode::Low);
+    let patience = match mode {
+        Mode::Setup => SETUP_PATIENCE,
+        _ => PATIENCE,
+    };
+    let mut idle = Idle::new(patience.as_millis());
     let mut ticker = Ticker::every(PERIOD);
     loop {
         ticker.next().await;
         let power = battery.read();
-        let low = monitor.update(power, Instant::now().as_millis());
+        let now = Instant::now().as_millis();
+        let low = monitor.update(power, now);
+        let sleep = idle.update(matches!(power, Power::Battery(_)) && unused(mode), now);
         if low != (mode == Mode::Low) {
             log::warn!("power: {power:?}");
             mode::request(if low { Mode::Low } else { Mode::Bridge });
+        } else if sleep {
+            mode::request(Mode::Sleep);
         }
     }
 }

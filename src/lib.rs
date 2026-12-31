@@ -8,6 +8,7 @@ pub mod descriptor;
 pub mod dhcp;
 pub mod dns;
 pub mod http;
+pub mod idle;
 pub mod mss;
 pub mod network;
 pub mod page;

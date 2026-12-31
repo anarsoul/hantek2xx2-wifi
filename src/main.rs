@@ -13,6 +13,7 @@ mod mode;
 mod net;
 mod power;
 mod setup;
+mod sleep;
 mod store;
 mod tcp;
 mod usb;
@@ -47,7 +48,7 @@ extern "Rust" fn custom_halt() -> ! {
 async fn main(spawner: Spawner) {
     // The slowest clock that the radio works with: the board gets hot.
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
-    let peripherals = esp_hal::init(config);
+    let mut peripherals = esp_hal::init(config);
     // UART0: the scope has the USB port.
     esp_log::init_uart!(peripherals);
     // For the radio, and the pages of the setup.
@@ -55,11 +56,25 @@ async fn main(spawner: Spawner) {
     esp_alloc::heap_allocator!(size: 72 * 1024);
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
 
+    sleep::release_led(peripherals.GPIO48.reborrow());
+    let asked = mode::take();
+    if asked == Mode::Sleep {
+        log::info!("sleep, until BOOT or RESET");
+        sleep::sleep(
+            peripherals.LPWR,
+            peripherals.GPIO0,
+            (peripherals.GPIO19, peripherals.GPIO20),
+            peripherals.GPIO48,
+            peripherals.RMT,
+            peripherals.RMT_CH0,
+        )
+        .await
+    }
+
     static STORE: StaticCell<setup::Shared> = StaticCell::new();
     let flash = Flash::new(peripherals.FLASH, Default::default()).expect("the flash");
     let mut store = Store::new(flash);
     let network = store.load().await;
-    let asked = mode::take();
     let mut battery = Battery::new(peripherals.ADC1, peripherals.GPIO3);
     let power = battery.read();
     let mode = match asked {
@@ -87,7 +102,7 @@ async fn main(spawner: Spawner) {
     spawner.spawn(power::run(battery, mode).unwrap());
 
     match (mode, network) {
-        (Mode::Low, _) => {}
+        (Mode::Low | Mode::Sleep, _) => {}
         (Mode::Bridge, Some(network)) => {
             let usb = usb::run(peripherals.USB_FS, peripherals.GPIO20, peripherals.GPIO19);
             spawner.spawn(usb.unwrap());

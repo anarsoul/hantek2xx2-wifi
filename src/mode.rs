@@ -1,5 +1,5 @@
-//! What the board does after this start, bridge or setup, and the BOOT
-//! button, which switches to the other one with a restart.
+//! What the board does after this start, and the BOOT button, which switches
+//! between bridge and setup with a restart.
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
@@ -18,13 +18,16 @@ pub enum Mode {
     Setup,
     /// The battery is low: no radio and no USB.
     Low,
+    /// Deep sleep, until BOOT or RESET is pressed.
+    Sleep,
 }
 
-/// `REQUEST` with one of these asks for the setup after the restart, or
-/// tells that the battery was low. After power-on the memory holds anything,
+/// `REQUEST` with one of these asks for the setup or for the sleep
+/// after the restart, or tells that the battery was low. After power-on the memory holds anything,
 /// so they are not numbers likely to be there.
 const SETUP: u32 = 0x5e7b_0a9d;
 const LOW: u32 = 0xba77_10f3;
+const SLEEP: u32 = 0x51ee_9c26;
 
 /// Keeps its value over `software_reset`.
 #[ram(unstable(rtc_fast, persistent))]
@@ -42,6 +45,7 @@ pub fn take() -> Mode {
     match request_word().swap(0, Ordering::Relaxed) {
         SETUP => Mode::Setup,
         LOW => Mode::Low,
+        SLEEP => Mode::Sleep,
         _ => Mode::Bridge,
     }
 }
@@ -78,7 +82,7 @@ pub async fn button(pin: GPIO0<'static>, mode: Mode) {
         Either::Second(()) => match mode {
             Mode::Bridge => Mode::Setup,
             // With a low battery: another try.
-            Mode::Setup | Mode::Low => Mode::Bridge,
+            Mode::Setup | Mode::Low | Mode::Sleep => Mode::Bridge,
         },
     };
     // GPIO0 low at a reset starts the bootloader of the ROM: only once the
@@ -95,6 +99,7 @@ pub async fn button(pin: GPIO0<'static>, mode: Mode) {
         Mode::Bridge => 0,
         Mode::Setup => SETUP,
         Mode::Low => LOW,
+        Mode::Sleep => SLEEP,
     };
     request_word().store(word, Ordering::Relaxed);
     // For the line to get out of the UART.
