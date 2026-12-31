@@ -1,0 +1,94 @@
+# A release from a tag `v*`: the firmware goes to a GitHub release and to the
+# web installer on the branch gh-pages, which keeps the earlier releases.
+# A tag with a hyphen (v0.1.0-rc1) makes a pre-release, which the web installer
+# does not get.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches Cargo.toml
+        run: |
+          version="$(sed -n '/^\[package\]/,/^\[lib\]/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but Cargo.toml has version $version"
+            exit 1
+          fi
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: hantek2xx2-wifi
+          path: images
+      - name: Publish
+        run: |
+          (cd images && sha256sum --check SHA256SUMS)
+          options=()
+          install="**Install** over USB from the browser at https://anarsoul.github.io/hantek2xx2-wifi/ (Chrome or Edge on a desktop computer)."
+          case "$TAG" in *-*)
+            options+=(--prerelease)
+            install="A pre-release: the web installer does not have it." ;;
+          esac
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          $install
+
+          | File | For |
+          | --- | --- |
+          | \`hantek2xx2-wifi-$TAG-ota.bin\` | An update over the air: **Update from a file** on the page of the bridge. |
+          | \`hantek2xx2-wifi-$TAG-full.bin\` | The first installation over USB: \`espflash write-bin --chip esp32s3 0x0 hantek2xx2-wifi-$TAG-full.bin\`. It erases the saved network. |
+          | \`hantek2xx2-wifi-$TAG.elf\` | The symbols, for debugging. |
+
+          How to use it: [README](https://github.com/$GH_REPO/blob/$TAG/README.md)
+          EOF
+          gh release create "$TAG" --verify-tag --title "$TAG" "${options[@]}" \
+            --generate-notes --notes-file "$RUNNER_TEMP/notes.md" images/*
+
+  # After the release, so that the page never offers one that failed.
+  pages:
+    name: Web installer
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: hantek2xx2-wifi
+          path: images
+      - name: Put the page together
+        run: tools/stage-page.sh "$GITHUB_REF_NAME" images/*-full.bin images/*-licenses.txt site
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          keep_files: true # the earlier releases

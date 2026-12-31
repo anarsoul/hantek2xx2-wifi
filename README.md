@@ -8,6 +8,19 @@ It is written in Rust, with [esp-hal](https://github.com/esp-rs/esp-hal) and [em
 > Work in progress: it works with a 2C72, on one board and for a short time only.
 > [PLAN.md](PLAN.md) has what is done and what is next.
 
+## Install
+
+Open the [web installer](https://anarsoul.github.io/hantek2xx2-wifi/) in Chrome or Edge on a desktop computer and follow its steps.
+It is there from the first release that is not a pre-release.
+Nothing else may supply the pad `5V` of the board while it is connected to a computer.
+
+Without the web installer, download `hantek2xx2-wifi-vX.Y.Z-full.bin` from the [releases](https://github.com/anarsoul/hantek2xx2-wifi/releases).
+Hold BOOT, press RESET and release BOOT, write the image, and press RESET:
+
+    espflash write-bin --chip esp32s3 0x0 hantek2xx2-wifi-vX.Y.Z-full.bin
+
+This erases the saved network; the web installer keeps it, unless you tell it to erase the device.
+
 ## Setup
 
 1. Press BOOT, unless the LED blinks blue already: without a saved network the setup starts by itself.
@@ -42,7 +55,9 @@ A page from `https://` also needs the browser to allow the connection to the loc
 
 ## Update
 
-`tools/ota.sh` builds the image `target/hantek2xx2-wifi.bin` for the page.
+Download `hantek2xx2-wifi-vX.Y.Z-ota.bin` from the [releases](https://github.com/anarsoul/hantek2xx2-wifi/releases) and choose it with **Update from a file** on the page.
+
+To build it yourself: `tools/ota.sh` makes the image `target/hantek2xx2-wifi.bin` for the page.
 `TOKEN=... tools/ota.sh hantek-XXXX.local` sends it as well; `TOKEN` is not needed without a token.
 
 No program may use the scope meanwhile, and the battery needs 3.6 V.

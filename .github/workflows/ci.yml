@@ -1,0 +1,110 @@
+# Tests, lints and the images of the firmware, which are kept as an artifact.
+# release.yml calls this too, so a tag never publishes what CI would reject.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "case/**"
+      - "LICENSE"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "case/**"
+      - "LICENSE"
+  workflow_dispatch:
+  # From release.yml, for a tag.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  XTENSA_VERSION: 1.100.0.0
+  ESPFLASH_VERSION: v4.7.0
+  CARGO_ABOUT_VERSION: 0.9.3
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml names the toolchain for the Xtensa, which these
+      # do not need.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: stable
+      - name: Test on the host
+        run: cargo +stable test --locked --lib --target x86_64-unknown-linux-gnu
+
+  lint:
+    name: Lints
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          version: ${{ env.XTENSA_VERSION }}
+          buildtargets: esp32s3
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked -- -D warnings
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          version: ${{ env.XTENSA_VERSION }}
+          buildtargets: esp32s3
+      - uses: Swatinem/rust-cache@v2
+      - name: Install espflash and cargo-about
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl -sSfL -o "$RUNNER_TEMP/espflash.zip" \
+            "https://github.com/esp-rs/espflash/releases/download/${ESPFLASH_VERSION}/espflash-x86_64-unknown-linux-gnu.zip"
+          unzip -q "$RUNNER_TEMP/espflash.zip" espflash -d "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/espflash"
+          curl -sSfL "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | tar xz --strip-components=1 -C "$HOME/.local/bin" --wildcards '*/cargo-about'
+      - name: Build
+        run: cargo build --release --locked
+      # Named after the tag, or after the commit when there is none.
+      - name: Make the images and the list of licenses
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            name="$GITHUB_REF_NAME"
+          else
+            name="$(git rev-parse --short HEAD)"
+          fi
+          tools/image.sh "$name" images
+          tools/licenses.sh "images/hantek2xx2-wifi-$name-licenses.txt"
+          cp target/xtensa-esp32s3-none-elf/release/hantek2xx2-wifi "images/hantek2xx2-wifi-$name.elf"
+          (cd images && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS")
+          mv "$RUNNER_TEMP/SHA256SUMS" images/
+          ls -l images
+      # A try of what release.yml does for the web installer.
+      - name: Put the web installer together
+        run: |
+          tools/stage-page.sh v0.0.0 images/*-full.bin images/*-licenses.txt "$RUNNER_TEMP/site"
+          ls -lR "$RUNNER_TEMP/site"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hantek2xx2-wifi
+          path: images/
+          if-no-files-found: error

@@ -1,0 +1,14 @@
+# What `cargo about` (tools/licenses.sh) makes a release's list of licenses
+# from. A dependency under a license that is not accepted here fails the run:
+# read the license, then add it.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "0BSD",        # smoltcp
+    "Unicode-3.0", # the tables of unicode-ident, with MIT OR Apache-2.0
+]
+targets = ["xtensa-esp32s3-none-elf"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# The firmware itself, GPL-3.0-or-later: see about.hbs.
+private = { ignore = true }

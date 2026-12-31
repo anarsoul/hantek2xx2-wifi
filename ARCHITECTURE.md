@@ -187,6 +187,14 @@ if the power goes in between, the old firmware starts, sees that the slot on tri
 
 The trial does not use the states of images in `otadata`: what a bootloader does with them depends on how it was built.
 
+## Releases
+
+`tools/image.sh` makes two images of one build: the application alone, for an update over the air, and all of the flash up to the end of the application, for the offset 0.
+`tools/stage-page.sh` cuts the second one for the web installer, `docs/index.html` with ESP Web Tools.
+It leaves out `nvs`, so that the saved network stays, and has `otadata` empty, so that the first slot starts.
+The offsets in both scripts are those of `partitions.csv`.
+The firmware has no Improv, and without that ESP Web Tools erases the whole flash unless `new_install_prompt_erase` makes it ask.
+
 ## Battery
 
 `power::run` reads GPIO3 once a second, with the curve calibration of the ADC (`AdcCalCurve`).

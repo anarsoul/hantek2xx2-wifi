@@ -143,6 +143,10 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   Not tried: a page from `https://`.
   OpenOSC Panel does not take the address of the bridge yet: from a secure page it accepts only addresses of the same computer.
 
+- [ ] Stage 11: CI, releases and a web installer.
+  On the computer: the scripts, and the page in Chromium without a board.
+  Not tried: an installation from the browser, and `-full.bin` on a board.
+
 ## To find out on a board
 
 - An update from the battery.

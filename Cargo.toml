@@ -1,6 +1,6 @@
 [package]
 name = "hantek2xx2-wifi"
-version = "0.1.0"
+version = "0.1.0-rc1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "A WiFi bridge for the USB serial port of a Hantek 2xx2 with hantek2xx2-fw"

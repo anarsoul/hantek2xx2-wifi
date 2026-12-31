@@ -31,6 +31,8 @@ The target is set in `.cargo/config.toml`.
   After flashing that way, press RESET: a reset by software stays in the bootloader (`boot:0x20 (DOWNLOAD...)`).
 - Image for an update over the air: `tools/ota.sh`; with an address it also sends it.
   Ask the user before that too.
+- Images of a release, after a build: `tools/image.sh NAME FOLDER`.
+  The web installer, from the full image: `tools/stage-page.sh`; both tell at their start how to use them.
 - Test of port 5025 with a scope, plain and as a WebSocket: `tools/test-ws.py hantek-XXXX.local`.
   No other program may use the scope; ask the user before.
 - Log: UART0 at 115200 baud, TX on GPIO43, with a serial adapter of 3.3 V.
@@ -47,6 +49,16 @@ The target is set in `.cargo/config.toml`.
 - What does not need the hardware goes into the library, with tests.
 - Say in `PLAN.md` what was tried on a board and what was only built.
 - Keep `ARCHITECTURE.md` in step with the code, and tick off the stages in `PLAN.md`.
+
+## Releases
+
+- `.github/workflows/ci.yml` tests, lints and builds each push to `main`, and keeps the images as an artifact.
+- A tag `vX.Y.Z` runs the same and then publishes a GitHub release and the web installer, on the branch `gh-pages`.
+  A tag with a hyphen, `vX.Y.Z-rcN`, makes a pre-release and leaves the web installer alone.
+- The version in `Cargo.toml` and `Cargo.lock` has to be that of the tag, with the `-rcN`; commit it first.
+- Tag and push only when the user asks: a release is public at once.
+- The versions of the Xtensa toolchain, espflash and cargo-about are at the top of `ci.yml`.
+- A new dependency under a license that is not in `about.toml` fails the build: read the license, then add it.
 
 ## Commits
 
