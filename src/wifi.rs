@@ -34,9 +34,11 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// Any port that nothing else uses, for `start_dhcp`.
 const WAKE_PORT: u16 = 12346;
 
-/// The power of the transmitter in 0.25 dBm: 2 dBm, the least there is.
-/// The SuperMini was not heard at 8.5 dBm and more, see `PLAN.md`.
-const POWER: i8 = 8;
+/// The power of the transmitter in 0.25 dBm: 7 dBm.
+/// The driver knows only some levels: 8, 20, 28, 34, 44 and up to 80.
+/// With its antenna soldered on the wrong way round, the SuperMini was not
+/// heard at 34 (8.5 dBm) and more, see `PLAN.md`.
+const POWER: i8 = 28;
 
 /// To be called once the radio runs.
 pub fn limit_power(controller: &mut WifiController<'static>) {

@@ -117,13 +117,14 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
 
 ## The power of the transmitter
 
-On the board that was tried, the access point is heard at 2 dBm, at -53 to -68 dBm nearby, and falls silent at 8.5 dBm and at 20 dBm, which is the default.
-Going back to 2 dBm brings it back, so it is the power and not the time.
-Reception works at any of them.
-Why is not known; the antenna of the board or its supply are likely.
-The board also got hot.
-So the firmware transmits at 2 dBm, the least there is, and the processor runs at 80 MHz.
-Between 2 and 8.5 dBm nothing was tried; the range at 2 dBm is short.
+On the board that was tried, with its antenna soldered on the wrong way round, the access point was heard at 2 dBm, at -53 to -68 dBm nearby, and fell silent at 8.5 dBm and at 20 dBm, which is the default.
+Going back to 2 dBm brought it back, so it was the power and not the time.
+Reception worked at any of them.
+The board also got hot, so the processor runs at 80 MHz.
+The antenna is the likely reason, but this is not confirmed; the supply is another.
+The antenna has since been soldered on the right way round.
+So the firmware now transmits at 7 dBm, two levels above the least: the driver has 2, 5, 7, 8.5, 11 dBm and more, up to 20 dBm.
+At 7 dBm it was tried on that board, and it works; the levels above were not tried since the antenna was turned round.
 
 The bridge asks for TCP segments that fit packets of 256 bytes.
 Before that, replies of about 540 bytes and more did not arrive, and connections were slow or failed.
