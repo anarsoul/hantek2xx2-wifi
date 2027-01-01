@@ -210,6 +210,7 @@ With the code that carries the USB bytes in SRAM too it is 24 ms, 29.3 to 29.8 a
 Without `SYST:REM ON` it is 21 a second, as before that.
 27 KB of code are there, and of the 51 KB that are left for the stack about 8 KB were used while a program read frames.
 How much the setup and an update over the air use was not measured.
+The setup was tried on a board before v0.1.1, and it works.
 With that and the processor back at 80 MHz it is 27 ms, 26 a second, and 32.5 with a query ahead.
 So it stays at 80 MHz, for the battery; the current was not measured at either.
 The firmware now sets the flash to QIO itself, so that the header of the bootloader does not matter and an update over the air brings it.
