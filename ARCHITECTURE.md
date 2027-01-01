@@ -224,6 +224,9 @@ All restarts go through `mode::request`, which waits until BOOT is up.
 The board restarts for it like for any other mode, so the radio and the USB host are off and BOOT is up when `sleep::sleep` runs.
 
 - It turns the WS2812 off and holds GPIO48 low, or the red LED on the same pin is lit.
+  The pin is set up once, before the RMT gets it: each setup by esp-hal lets go of it for a moment.
+  The WS2812 can take that for a first bit, and then the "off" that follows at once is a bright green.
+  "Off" is sent twice, since nothing corrects it in the sleep.
   In deep sleep the hold needs `DG_PAD_AUTOHOLD_EN` too, which esp-hal does not set.
   The hold outlasts the sleep, so every start releases it with `sleep::release_led`.
 - esp-hal panics without a source that ends the sleep, so BOOT is one.

@@ -124,6 +124,9 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   Before that the red LED stayed lit in the sleep, because the hold of GPIO48 did not work there.
   Tried without the sleep: it is dark with the pin low, lit with the pin high and dim with the pin let go.
   Now the hold is enabled for the deep sleep too.
+  Sometimes the WS2812 stayed bright green in the sleep, seen after "Turn off" on the page without a scope.
+  By the code, a short pulse on GPIO48 before the "off" moved its bits by one; the pin now stays low before it.
+  On two boards, turned off several times each: the LED goes dark every time.
 - [x] Stage 9: a case, in `case/`.
   The board, the cell and the connector fit into it.
   Not tried: how warm it gets inside, and the WiFi with the case closed.

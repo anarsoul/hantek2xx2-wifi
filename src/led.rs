@@ -6,7 +6,7 @@ use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_hal::Async;
-use esp_hal::gpio::Level;
+use esp_hal::gpio::{Level, Output};
 use esp_hal::peripherals::{GPIO48, RMT, RMT_CH0};
 use esp_hal::rmt::{PulseCode, Rmt, RmtConfig, TxChannel, TxConfig};
 use esp_hal::time::Rate;
@@ -57,14 +57,24 @@ async fn send(channel: &mut TxChannel<'_, Async>, colour: Colour) {
     }
 }
 
-/// Turns the LED off for the sleep.
-pub async fn off(rmt: RMT<'_>, channel: RMT_CH0<'_>, pin: GPIO48<'_>) {
+/// How long the line has to be low for the LED to take the colour, and to
+/// take what follows for a new one.
+const LATCH: Duration = Duration::from_millis(1);
+
+/// Turns the LED off for the sleep. The pin has to be low already: esp-hal
+/// lets go of a pin that is not a driver yet, it goes up for a moment, and the
+/// LED takes that for a first bit. All the others then move by one, and "off"
+/// becomes a bright green.
+pub async fn off(rmt: RMT<'_>, channel: RMT_CH0<'_>, pin: Output<'_>) {
     let rmt = Rmt::new(rmt, RmtConfig::default()).unwrap().into_async();
     let config = TxConfig::default().with_tick_rate(TICKS);
     let mut channel = rmt.async_tx_channel(channel, config).unwrap().with_pin(pin);
-    send(&mut channel, Status::Asleep.colour(0)).await;
-    // The LED takes the colour once the line was low for a while.
-    Timer::after(Duration::from_millis(1)).await;
+    // Twice: nothing corrects it during the sleep.
+    for _ in 0..2 {
+        Timer::after(LATCH).await;
+        send(&mut channel, Status::Asleep.colour(0)).await;
+    }
+    Timer::after(LATCH).await;
 }
 
 #[embassy_executor::task]

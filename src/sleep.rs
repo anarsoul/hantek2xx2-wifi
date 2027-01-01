@@ -2,7 +2,9 @@
 //! BOOT and RESET end it, and both start the board anew.
 
 use embassy_time::{Duration, Timer};
-use esp_hal::gpio::{Event, Input, InputConfig, Level, Output, OutputConfig, Pull, WakeupConfig};
+use esp_hal::gpio::{
+    Event, Flex, Input, InputConfig, Level, Output, OutputConfig, Pull, WakeupConfig,
+};
 use esp_hal::peripherals::{GPIO0, GPIO19, GPIO20, GPIO48, LPWR, RMT, RMT_CH0};
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
 
@@ -27,16 +29,23 @@ pub async fn sleep(
     lpwr: LPWR<'static>,
     boot: GPIO0<'static>,
     usb: (GPIO19<'static>, GPIO20<'static>),
-    mut led: GPIO48<'static>,
+    led: GPIO48<'static>,
     rmt: RMT<'static>,
     channel: RMT_CH0<'static>,
 ) -> ! {
+    // One setup of the pin for all of this: each one lets go of it for a
+    // moment, which the WS2812 may take for a bit.
+    let mut led = Flex::new(led);
+    led.set_low();
+    led.set_output_enable(true);
+    // SAFETY: `held` only holds the pad, after `led::off` is done with the
+    // output.
+    let (mut held, output) = unsafe { led.split_into_drivers() };
     // The LED keeps its colour until it is told another.
-    led::off(rmt, channel, led.reborrow()).await;
+    led::off(rmt, channel, output).await;
     // The plain red LED on the same pin is lit while the pin is high, and
-    // dimly while it is let go.
-    let mut led = Output::new(led, Level::Low, OutputConfig::default());
-    led.set_pad_hold(true);
+    // dimly while it is let go. The RMT left it low.
+    held.set_pad_hold(true);
     // The hold of a pin like this one works in deep sleep only with this
     // (`gpio_deep_sleep_hold_en` of ESP-IDF); esp-hal does not set it.
     LPWR::regs()
