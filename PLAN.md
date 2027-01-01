@@ -165,6 +165,8 @@ SCPI over TCP, port 5025. hantek2xx2-gui and `tools/scpi.py -p socket://ADDRESS:
   The board was flashed from the browser, with the page on `localhost` and the files of v0.1.0-rc1.
   Without erasing, it came back into the network by itself; after erasing, it was set up anew.
   With v0.1.0 from the published page, without erasing: slot 1 ran before, and the board came back into the network from slot 0.
+  With v0.1.1 from the published page, without erasing: the board came back into the network by itself.
+  An image built on the computer from the commit of v0.1.1 went over the air into slot 0 of a board with a 2C72, on the battery, and it was back in the network with it.
   Not tried: `-full.bin` on a board.
 
 ## To find out on a board
